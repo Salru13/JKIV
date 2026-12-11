@@ -1,0 +1,23 @@
+JKIV runtime: licences and source of the third-party parts that JKIV ships modified
+
+Wine (LGPL-2.1-or-later, text: Wine-LGPL-2.1.txt)
+  win/ and sce_module/ hold Wine 11.17 built for the PS4, with the console port's patch series and the JKIV
+  runtime changes (ntdll, wineserver, wow64, ws2_32 and the PS4 bridge modules). Every module name and string
+  that named an earlier project was renamed at equal length when this package was made; the code is unchanged
+  by that step.
+  Upstream source: https://gitlab.winehq.org/wine/wine (tag wine-11.17).
+  Written offer: for at least three years from the release of this package, the complete corresponding source
+  of every modified Wine module in it (the patch series and the JKIV changes) is available from the JKIV
+  authors, at no more than the cost of providing it, through the same release page this package came from.
+
+DXVK (zlib licence, text: DXVK-zlib.txt)
+  jkiv-files/engines/std-38/d3d9.dll (the client) and sce_module/dxvknative.prx (the native server) are
+  ALTERED versions of DXVK, changed for the PS4 by the JKIV authors. They are not the original software.
+  Upstream source: https://github.com/doitsujin/dxvk
+
+Mesa (MIT, text: Mesa-MIT.txt)
+  sce_module/libvulkan.prx is the Mesa RADV Vulkan driver, modified for the PS4 (vk-lift).
+  Upstream source: https://gitlab.freedesktop.org/mesa/mesa
+
+FusionFix (GPL-3.0): see FusionFix-GPL-3.0.txt and FusionFix-SOURCE.txt.
+The JKIV launcher: LGPL-2.1-or-later (Decoders-NOTICE.txt names its archive readers).

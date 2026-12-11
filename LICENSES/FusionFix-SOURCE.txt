@@ -1,0 +1,8 @@
+plugins/GTAIV.EFLC.FusionFix.asi and plugins/GTAIV.EFLC.FusionFix.ini are ThirteenAG's FusionFix for
+GTA IV / EFLC, unmodified (the same build ships for both games):
+  GTAIV.EFLC.FusionFix.asi  sha256 937c9df941a47529 (full sha in files.txt), 5,623,808 bytes
+  GTAIV.EFLC.FusionFix.ini  sha256 a1edc8d962b4dfe7 (full sha in files.txt), 5,324 bytes
+Version: the FusionFix build bundled with VCANGE 7.0.1 (4.0.5).
+Licence: GNU General Public License v3.0 (FusionFix-GPL-3.0.txt).
+Corresponding source: https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix (releases and tags of the same version).
+JKIV changes no FusionFix file; at PLAY it sets only its frame limit to Off in the player's FusionFix .cfg.

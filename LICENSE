@@ -31,4 +31,4 @@ The JKIV name and icon are not covered by the code licence. Forks are
 welcome under the LGPL, but must use their own name and must not present
 themselves as official JKIV builds.
 
-Licences of everything the package ships are in jkiv/title/licenses/.
+Licences of everything the package ships are in LICENSES/ (see LICENSES.md).

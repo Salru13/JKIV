@@ -1,62 +1,142 @@
-# JKIV 1.00 (PS4): source of release r12
+# JKIV
 
-This repository is the source of the **JKIV 1.00 r12** PS4 package, taken from the exact commits that built it.
-The only changes against those commits: local machine paths in `jkiv/title/make_pkg.sh`, `jkiv/title/make_title_patch.sh`
-and `runtime/jkiv-wine/a2_build.py` are replaced by environment variables (no effect on the package), plus `LICENSE`,
-`LICENSES/`, `.github/FUNDING.yml`, `.gitattributes` and this README.
-JKIV is a PS4 (GoldHEN) launcher that runs your own PC copy of GTA IV and Vice City Nextgen. It contains no game files.
+Play your own PC copies of **GTA IV** and **Vice City Nextgen** on a PS4: two games in one launcher, **up to 60 FPS**, with our own Wine runtime and a native DXVK renderer.
 
-## Release r12
+[![release](https://img.shields.io/github/v/release/Salru13/JKIV)](https://github.com/Salru13/JKIV/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/Salru13/JKIV/total?label=downloads)](https://github.com/Salru13/JKIV/releases)
+[![visits](https://hits.sh/github.com/Salru13/JKIV.svg?label=visits)](https://hits.sh/github.com/Salru13/JKIV/)
+![platform](https://img.shields.io/badge/platform-PS4%20(homebrew)-0070d1)
+![license](https://img.shields.io/badge/launcher-LGPL--2.1--or--later-blue)
 
-| | |
+![JKIV home](docs/launcher/screens/1-neon-rain-home-vc.jpg)
+
+JKIV is a PS4 app with its own launcher, a Wine runtime for the console and a native DXVK renderer. You bring the games; JKIV checks your folders, sets them up on the console and starts them. JKIV ships **no game files and no Rockstar files**. This repository holds the source of the launcher, the title build, the Wine runtime changes and the licence texts shipped in the package. Player guide: [README-player.md](README-player.md).
+
+## Where everything goes
+
+```
+/data/JKIV/                       <- made by JKIV at its first start (capital letters)
+├── GTAIV/                        <- LEFT side: your GTA IV PC folder
+│   ├── GTAIV.exe                 <- directly in GTAIV, not in a folder inside it
+│   └── (all the other game files and folders)
+├── VC/                           <- RIGHT side: GTA IV 1.0.8.0 + Vice City Nextgen + VCANGE 7.0.1
+│   ├── GTAIV.exe                 <- directly in VC
+│   ├── xlive.dll                 <- the ASI loader (required)
+│   ├── update/                   <- required
+│   └── (all the other game files and folders)
+├── Import/
+│   ├── GTAIV/                    <- drop your own GTA IV saves here
+│   └── VC/                       <- drop your own Vice City Nextgen saves here
+├── System/                       <- made by JKIV (Windows files, settings, backups): do not edit
+└── Logs/                         <- logs and support bundles
+```
+
+1. **Install the PKG** with your homebrew PKG installer. A newer JKIV installs over the old one.
+2. **Open JKIV once.** It makes `/data/JKIV/` with `GTAIV`, `VC`, `Import`, `System` and `Logs`. Close JKIV. Do not make these folders yourself: the names are case-sensitive.
+3. **Copy your games** over FTP or from a USB drive: GTA IV into `/data/JKIV/GTAIV`, Vice City Nextgen into `/data/JKIV/VC`. `GTAIV.exe` must be directly in each folder.
+4. **Open JKIV, choose a side with left / right, press PLAY.** The first PLAY of each side sets up its Windows files (about a minute); later starts go straight in.
+
+## Requirements
+
+| What | Details |
 |---|---|
-| Package | `IV0000-JKIV00001_00-JKIV000000000001.pkg` (shipped as `JKIV-1.00-r12.pkg`) |
-| sha256 | `b5be477cffaa06f74cbb600356e8f7065bd1f864b4364f30db11946bae45c235` |
-| Size | 885260288 bytes |
-| Built | 2026-12-11 15:53 (+0100) |
-| Content | `MANIFEST-r12.tsv`: every file in the package (path, size, sha256), from the build's own file list |
+| Console | A **jailbroken PS4** with GoldHEN that can install homebrew PKGs. Tested on a base / Slim PS4. |
+| GTA IV (left) | Your own **GTA IV PC** folder. Every version starts; **1.0.8.0** is the tested, recommended version and gets the extra patches. Other versions (also the Complete Edition) run with the general patches. |
+| Vice City Nextgen (right) | A GTA IV **1.0.8.0** folder with **Vice City Nextgen** and **VCANGE 7.0.1** applied (run its cleanup first), with the ASI loader (`xlive.dll`) and the `update` folder. |
+| Copying | FTP to `/data/JKIV/` or a USB drive. |
 
-## Where each part comes from
+Use only copies you own. JKIV does not include the games.
 
-| Folder | What | Source commit (original working repo) |
-|---|---|---|
-| `jkiv/launcher`, `jkiv/title`, `jkiv/engines`, `docs/launcher` | Launcher (UI, PLAY, settings, RE-PATCH, save import), title + PKG build scripts, engine.ini | `3b977a7` (launcher branch). The title was built from `8efd3a1`; `3b977a7` only changes the order of the build checks in `make_pkg.sh`, not the package content. |
-| `runtime/jkiv-wine` | Wine runtime patches and host tests: jkiv-wine-3 v2 (decommit keep, file switch `pw_decommit_keep`; A2 fast waits present but OFF in r12) | `f32130c` (runtime branch) |
-| `engine/`, `tools/jkiv_rt/` | Prod build scripts for the D3D9 client and the native server (Blur/NFS/dev code compiled out) | `de8bcd5` (main branch) |
+## Download
 
-## Binaries in r12 that are not built from this repo
+Get the `.pkg` from the [Releases](https://github.com/Salru13/JKIV/releases) page (only there).
 
-These are inputs to the package and are listed here by sha256 (first 8 characters; full values in `MANIFEST-r12.tsv`).
+## The launcher: PLAY, SETTINGS, HELP
 
-| File in package | sha256 | Notes |
-|---|---|---|
-| `jkiv-files/engines/std-38/d3d9.dll` | 0271c3ce | Prod D3D9 client (built with `engine/jkiv_prod_client.py`) |
-| `sce_module/dxvknative.prx` | 040b55db | Prod native server (built with `engine/jkiv_prod_server.py`) |
-| `jkiv-files/engines/std-38/vcfast-vc.asi` / `vcfast-iv.asi` | f2f7da82 / 63e1d502 | Game patch plugin, per game |
-| `jkiv-files/fusionfix/*/plugins/GTAIV.EFLC.FusionFix.asi` | 937c9df9 | FusionFix 4.0.5 (third party) |
-| `sce_module/libvulkan.prx` | edfd22a5 | RADV with vk-lift (mask 0x4cd in engine.ini) |
-| `sce_module/ntdll.prx` | 93ab4957 | jkiv-wine-3 v2 ntdll after the build's name neutralisation (input before neutralisation: 015d7de9) |
-| `sce_module/wineserver.prx` | f697ed3a | jkiv-wine-3 v2 wineserver after neutralisation (input before neutralisation: 44798018) |
+| Screen | What it does |
+|---|---|
+| **PLAY** | Starts the chosen game. The first PLAY of a side sets up its Windows files. |
+| **SETTINGS** | Per game: FRAME RATE, SHOW FPS / MS, FUSIONFIX, LOGS & SUPPORT, GAME FOLDER, RE-PATCH. |
+| **HELP** | Eight pages: where the games and saves go, what each setting does, what to do when something goes wrong. |
 
-The Sony SDK tools used to make the package (PkgTool) and the Wine/Mesa/DXVK source trees are not in this repository.
-Licences shipped in the package are in `jkiv/title/licenses/`.
+| Setting | What it does |
+|---|---|
+| FRAME RATE | **Up to 60 FPS** (the default: as fast as the PS4 allows, up to 60) or **30 FPS lock** (a steady 30). |
+| SHOW FPS / MS | The frame rate and frame time in the top right corner. |
+| FUSIONFIX | Use JKIV's FusionFix (4.0.5) or keep your own. JKIV sets the FusionFix frame limit to Off at PLAY (JKIV paces the game). |
+| LOGS & SUPPORT | Turn logs on, clear them, or save a support bundle (`/data/JKIV/Logs/support/`, and a USB drive if one is in). |
+| GAME FOLDER | What JKIV found and what is still missing. |
+| RE-PATCH | **RE-APPLY JKIV PATCHES** (puts back JKIV's files if one is missing or changed), **FRESH WINE SETUP** (a new Wine setup for this game if it won't start or acts strange; saves are kept), **REMOVE JKIV PATCHES** (takes JKIV's files out of the game folder and puts your own back). Each one asks first. |
 
-## Key r12 settings (`jkiv/engines/std-38/engine.ini.in`)
+![Settings](docs/launcher/screens/1-neon-rain-settings.jpg)
 
-- Up to 60 FPS default, 30 FPS lock option
-- `fastwait = 0` (A2 fast waits off: lost-wake hang found in review)
-- `decommit_keep = 128` (both games)
-- vk-lift `0x4cd`; RADV arena 256/1792; RADV shader cache in `/data/JKIV/System/cache/radv`
-- VC-only knobs (shadows, grass, trees) only in `[tier.vc]`
+## Your saves
 
-## Player guide
+- **To use your own saves:** start the game once and save once in the game. Then copy your save files (`SGTA4...`) to `/data/JKIV/Import/GTAIV` or `/data/JKIV/Import/VC` and press PLAY. JKIV puts them next to your newest save, keeps a copy of any save it replaces under `/data/JKIV/System/backup/`, empties Import and shows "Imported N saves".
+- **Where they live:** plain GTA IV keeps saves on its Windows side, `/data/JKIV/System/prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_<id>/`. With XLivelessAddon (as in VCANGE) they are in the game folder under `Profiles/`, for example `/data/JKIV/VC/Profiles/`.
+- **To take saves out:** copy them from those folders with FTP.
 
-See `docs/launcher/JKIV-README-player.md` (also shipped in the package as `docs/README.md`).
+![Help: saves](docs/launcher/screens/help-6.jpg)
 
-## Licence
+## Official builds and verification
 
-See `LICENSE` (LGPL-2.1 for our code; Native DXVK terms in `LICENSES/JKIV-Native-DXVK.txt`).
+Packages from the [Releases](https://github.com/Salru13/JKIV/releases) page are signed by XxXJoker13XxX. The launcher checks the signature and shows **Official Build by XxXJoker13XxX** in the top right corner. Any other package shows **Unofficial build**, and a signed package whose files were changed shows **CHANGED FILES**. The badge never changes what the launcher or the games do.
+
+## FAQ
+
+### Where does my game go?
+GTA IV into `/data/JKIV/GTAIV`, Vice City Nextgen into `/data/JKIV/VC`, with `GTAIV.exe` directly in each folder. `/data/JKIV/GTAIV/Grand Theft Auto IV/GTAIV.exe` is one folder too deep.
+
+### "Game not found"
+Check the folder name and that `GTAIV.exe` is directly in it. Two folders with the same name in other letter case (`GTAIV` and `gtaiv`): keep one.
+
+### 30 FPS or 60 FPS?
+**Up to 60 FPS** is the default and the smoothest. **30 FPS lock** holds a steady 30 if you prefer that.
+
+### My saves do not show up
+Save once in the game first, then put your saves in Import and press PLAY. If there is no save yet, JKIV tells you so and keeps them in Import.
+
+### The game didn't start
+Turn on logs in **LOGS & SUPPORT**, start once more, then save a support bundle and send it.
+
+### The game acts strange or won't start any more
+**SETTINGS → RE-PATCH → FRESH WINE SETUP** makes a new Wine setup for that game. Your saves are kept.
+
+### What does JKIV change in my game folder?
+`vcfast.asi` (the extra patches, 1.0.8.0 only), JKIV's FusionFix files when you choose them, two FusionFix settings at PLAY (`FpsLimitPreset` = Off and `GraphicsAPI` = 0, the D3D9 path) and the saves you import. Anything it replaces is backed up under `/data/JKIV/System/backup/` first. **RE-PATCH → REMOVE JKIV PATCHES** puts your own files back.
 
 ## Support
 
-If you like the work: [Ko-fi](https://ko-fi.com/jokerx13)
+Bugs and questions: [Issues](https://github.com/Salru13/JKIV/issues). Please attach a support bundle (**LOGS & SUPPORT → Save support bundle**).
+
+If you like the work: [Ko-fi](https://ko-fi.com/jokerx13).
+
+## Repository layout
+
+| Folder | What |
+|---|---|
+| `jkiv/launcher/` | The JKIV launcher: PLAY, SETTINGS, HELP, RE-PATCH, save import, the release badge, with tests |
+| `jkiv/title/` | How the title is built and how the package is made |
+| `jkiv/engines/` | `engine.ini` (frame rate, pacing, per-game settings) and the Wine profiles |
+| `runtime/jkiv-wine/` | Our Wine runtime changes (memory decommit keep, fast waits) and their host tests |
+| `engine/`, `tools/jkiv_rt/` | How the prod D3D9 client and native renderer are built |
+| `docs/release/` | Release notes: what each release is built from, with checksums |
+| `LICENSES/` | The licence texts shipped in the package |
+
+## Building
+
+The package is built on Linux (WSL) with the PS4 toolchain, from `jkiv/title/make_pkg.sh`. It needs the Wine runtime build, the native renderer build and the PS4 SDK package tool, which are not part of this repository. `docs/release/` lists the exact inputs and checksums of each release.
+
+## Licence
+
+The launcher and the other code in this repository: **LGPL-2.1-or-later**. Native DXVK (`dxvknative.prx` and the `d3d9.dll` client): free to use with credit, "Native DXVK by XxXJoker13XxX". See [LICENSE](LICENSE), [LICENSES.md](LICENSES.md) and [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Credits
+
+JKIV by **XxXJoker13XxX**. It stands on the work of the Wine, DXVK and Mesa projects, the PS4 Wine port, ThirteenAG's FusionFix, and the authors of Vice City Nextgen and VCANGE. Everyone is named in [CREDITS.md](CREDITS.md).
+
+"Native DXVK by XxXJoker13XxX".
+
+## Disclaimer
+
+JKIV is an unofficial fan project. It is not made by, endorsed by or affiliated with Rockstar Games or Take-Two Interactive. Grand Theft Auto IV is a trademark of its owners. Use only game copies you own.

@@ -1,0 +1,35 @@
+JKIV for PS4: where the source is
+=================================
+
+JKIV 1.00
+
+This repository
+  jkiv/launcher/    the JKIV launcher (PLAY / SETTINGS / HELP / RE-PATCH /
+                    save import, the release badge), LGPL-2.1-or-later
+  jkiv/title/       how the title is built and how the package is made
+  jkiv/engines/     engine.ini and the Wine profiles
+  runtime/jkiv-wine/  the JKIV Wine runtime changes, with host tests
+  engine/, tools/jkiv_rt/  how the prod D3D9 client and native renderer are built
+
+The Wine PS4 runtime
+  Wine 11.17 for the PS4 with the console port's patch series and the JKIV
+  changes (LGPL-2.1-or-later). See LICENSES/Runtime-SOURCE.txt for the
+  written offer of the complete corresponding source.
+
+The native DXVK client and renderer
+  Our build of DXVK for the PS4 renderer path. DXVK is under the zlib
+  licence (LICENSES/DXVK-zlib.txt), which does not require the source of
+  changes to be published. It is not published at this time.
+
+FusionFix
+  Shipped unmodified. Source: https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix
+  (LICENSES/FusionFix-SOURCE.txt).
+
+Upstream projects
+  Wine:  https://gitlab.winehq.org/wine/wine
+  DXVK:  https://github.com/doitsujin/dxvk
+  Mesa:  https://gitlab.freedesktop.org/mesa/mesa
+
+Not included
+  Grand Theft Auto IV, Vice City Nextgen, VCANGE and the ASI loader are not
+  part of this repository or the package. The player uses their own copies.
