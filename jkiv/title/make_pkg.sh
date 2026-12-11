@@ -19,10 +19,16 @@
 #
 # No game file, no mod file, no Blur part of the bench payload (blur-files/, native287/, seed245/).
 #
-#   jkiv/title/make_pkg.sh
+#   JK_STEP=A jkiv/title/make_pkg.sh   stage + checks + jkiv-files/release.txt, then STOP (prints its path and sha256)
+#   JK_STEP=B jkiv/title/make_pkg.sh   after the owner put release.sig (raw 64-byte Ed25519 of release.txt) at
+#                                      $JK_RELEASE_SIG (default $OUT/release.sig): verify it with the public key
+#                                      (launcher/src/jk_release_key.h) only, pack the PKG; a signature that does not
+#                                      verify, or any file changed since step A, stops it. JK_UNSIGNED=1 packs without
+#                                      a signature (the launcher then shows "Unofficial build").
+# The owner signs release.txt; no script here ever holds or uses the private key.
 #
 # Inputs (env overrides): JK_MAIN_REPO (the main checkout, read only), JK_RT_DIR (jkiv-wine-3, pinned: runtime.lst +
-# ntdll + wineserver; another runtime needs JK_RT_LST_SHA/JK_RT_NTDLL_SHA/JK_RT_WINESERVER_SHA), JK_BUILD (r12, pinned),
+# ntdll + wineserver; another runtime needs JK_RT_LST_SHA/JK_RT_NTDLL_SHA/JK_RT_WINESERVER_SHA), JK_BUILD (r13, pinned),
 # JK_VULKAN_PRX, JK_SERVER_PRX + JK_SERVER_SHA, JK_CLIENT + JK_CLIENT_SHA (the pin; a new file needs its full sha), JK_VCFAST_VC, JK_VCFAST_IV.
 # Output: $JK_TITLE_OUT/package/IV0000-JKIV00001_00-JKIV000000000001.pkg
 set -euo pipefail
@@ -40,7 +46,7 @@ RT_NTDLL_SHA="${JK_RT_NTDLL_SHA:-015d7de946cd84b6317aec5637b29dc95ad926de8004079
 RT_WINESERVER_SHA="${JK_RT_WINESERVER_SHA:-447980187fa0b1e4230d23c625e4261c494b88cab499deeb6b8b9bfac988be03}"
 # the build name the title must carry (build_title.sh JK_BUILD): a title built for another round fails
 BUILD_WANT="JKIV 1.00${JK_BUILD:+ $JK_BUILD}"
-[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r12}" ] || die_early=1
+[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r13}" ] || die_early=1
 VULKAN="${JK_VULKAN_PRX:-$MAIN/.claude/worktrees/dreamy-joliot-48e64e/evidence/runtime/vulkan/libvulkan-s36pgo-r2-1f3693c2-prod.prx}"
 SERVER="${JK_SERVER_PRX:-$MAIN/evidence/engine/jkiv-prod/dxvknative-clean-040b55db.prx}"
 CLIENT="${JK_CLIENT:-$MAIN/evidence/clients/d3d9-0271c3ce.dll}"
@@ -57,7 +63,9 @@ export LD_LIBRARY_PATH="${JK_OPENSSL11_LIB:-$HOME/.cache/orbis-ports/openssl11/l
 
 say() { printf '== %s\n' "$*"; }
 die() { echo "make_pkg: $*" >&2; exit 1; }
-[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r12} (set JK_BUILD_PIN for another round)"
+[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r13} (set JK_BUILD_PIN for another round)"
+STEP="${JK_STEP:-}"
+[ "$STEP" = A ] || [ "$STEP" = B ] || die "set JK_STEP=A (stage + release.txt, then stop for the owner's signature) or JK_STEP=B (verify release.sig + pack)"
 [ -f "$OUT/reloc-build/eboot.bin" ] || die "run build_title.sh first"
 [ -x "$PKGTOOL" ] || die "missing $PKGTOOL"
 # pinned inputs: name, file, sha256 prefix (the full sha is printed and recorded in $OUT/inputs.sha256)
@@ -71,6 +79,40 @@ pin() {
 }
 
 STAGE="$OUT/pkg-stage"
+LIST="$OUT/files.tsv"
+REL="$STAGE/jkiv-files/release.txt"
+STATE_A="$OUT/release-step-a.txt"
+PKH="$launcher/src/jk_release_key.h"
+# the launcher's own release check (jk_release_verify), host build
+RCHECK="$OUT/release_check"
+build_release_check() {
+    cc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -I"$launcher/src" -o "$RCHECK" "$here/release_check.c" \
+        "$launcher/src/jk_release.c" "$launcher/src/jk_ed25519.c" "$launcher/src/jk_fs.c" "$launcher/src/jk_sha256.c" \
+        || die "release_check does not build"
+}
+# a tree of links that mirrors the package from the list (<rel> -> its source), where release_check runs
+mirror() {
+    rm -rf "$OUT/release-mirror"
+    python3 -I - "$LIST" "$OUT/release-mirror" <<'PYEOF'
+import os, sys
+lst, root = sys.argv[1], sys.argv[2]
+for line in open(lst, encoding="utf-8"):
+    rel, src = line.rstrip("\n").split("\t", 1)
+    dst = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    os.symlink(os.path.abspath(src), dst)
+PYEOF
+}
+# openssl Ed25519 verify of file $1 with signature $2 and the 32-byte public key given as 64 hex digits $3
+ed_verify() {
+    local pem="$OUT/release-pub.pem"
+    { echo "-----BEGIN PUBLIC KEY-----"; printf '%s' "302a300506032b6570032100$3" | xxd -r -p | base64 -w0; echo; echo "-----END PUBLIC KEY-----"; } > "$pem"
+    env -u LD_LIBRARY_PATH openssl pkeyutl -verify -pubin -inkey "$pem" -rawin -in "$1" -sigfile "$2" >/dev/null 2>&1
+}
+PK_HEX=$(grep -o '0x[0-9a-fA-F][0-9a-fA-F]' "$PKH" | sed 's/0x//' | tr -d '\n')
+[ ${#PK_HEX} = 64 ] || die "no 32-byte public key in $PKH"
+
+if [ "$STEP" = A ]; then
 : > "$OUT/inputs.sha256"
 
 say "pinned inputs"
@@ -101,7 +143,6 @@ mkdir -p "$STAGE/jkiv-files/about"
 cp "$launcher/assets/CREDITS.txt" "$STAGE/jkiv-files/about/CREDITS.txt"
 
 say "runtime slot $(sed -n "s/^id = //p" "$RT/runtime.ini" | head -1) (prod) + vulkan slot + server"
-LIST="$OUT/files.tsv"
 : > "$LIST"
 printf 'eboot.bin\t%s\n' "$OUT/reloc-build/eboot.bin" >> "$LIST"
 printf 'sce_module/relocated_wine_app.prx\t%s\n' "$OUT/reloc-build/prx/relocated_wine_app.prx" >> "$LIST"
@@ -264,6 +305,86 @@ for line in open(lst, encoding="utf-8"):
 print(f"   personal-word check: {bad} hits")
 sys.exit(1 if bad else 0)
 PYEOF
+
+say "release record (jkiv-files/release.txt; release.sig only from the owner)"
+# The signature covers our code too, not only jkiv-files/: the title (eboot.bin + prx), the native server, the runtime's
+# ntdll + wineserver and libvulkan at every installed path (jk_release_verify hashes <app_root>/<path>). Each sha is of
+# the file as shipped (after the scrub and the neutral rename).
+python3 -I - "$LIST" "$REL" "$BUILD_WANT" <<'PYEOF'
+import hashlib, sys
+lst, out, build = sys.argv[1], sys.argv[2], sys.argv[3]
+src = {}
+for line in open(lst, encoding="utf-8"):
+    rel, path = line.rstrip("\n").split("\t", 1)
+    src[rel] = path
+U = "win/wine/lib/wine/x86_64-unix/"
+need = ["eboot.bin", "sce_module/relocated_wine_app.prx", "sce_module/dxvknative.prx", "sce_module/ntdll.prx", U + "ntdll.prx",
+        "sce_module/wineserver.prx", U + "wineserver.prx", "sce_module/libvulkan.prx"]
+maybe = [U + "dxvknative.prx", U + "libvulkan.prx"]
+miss = [r for r in need if r not in src]
+if miss:
+    sys.exit("release record: not in the list: " + ", ".join(miss))
+rels = need + [r for r in maybe if r in src]
+rels += sorted(r for r in src if r.startswith("jkiv-files/") and r not in ("jkiv-files/release.txt", "jkiv-files/release.sig"))
+lines = ["JKIV-RELEASE 1", "build " + build]
+for r in rels:
+    lines.append("%s  %s" % (hashlib.sha256(open(src[r], "rb").read()).hexdigest(), r))
+open(out, "w", newline="\n").write("\n".join(lines) + "\n")
+print("   release.txt: %d files (title, server, ntdll, wineserver, libvulkan + every file under jkiv-files/)" % (len(lines) - 2))
+PYEOF
+[ -s "$REL" ] || die "no release.txt"
+printf 'jkiv-files/release.txt\t%s\n' "$REL" >> "$LIST"
+# the record is shipped: the same word, home-path and personal-word checks as every file
+printf 'jkiv-files/release.txt\t%s\n' "$REL" > "$OUT/release-list.tsv"
+python3 -I "$here/neutral_words.py" check "$OUT/release-list.tsv" | tail -1 || die "release.txt holds a forbidden word"
+python3 -I "$here/scrub_paths.py" check "$OUT/release-list.tsv" | tail -1 || die "release.txt holds a home path"
+for w in "$BUSER" ${JK_DENY_WORDS:-}; do if grep -a -i -q -- "$w" "$REL"; then die "release.txt holds a personal word"; fi; done
+# rehearsal: the launcher's own check on a mirror of the package, signed with the RFC 8032 test key (never the
+# release key): the list parses and every file is at its hash; the openssl verify of step B accepts that signature
+build_release_check
+mirror
+"$RCHECK" "$OUT/release-mirror" --rehearse | sed 's/^/   /' || die "the launcher's release check fails on this package (test key)"
+ed_verify "$REL" "$OUT/release-mirror/jkiv-files/release.sig" d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a \
+    || die "openssl does not verify the test signature: step B could not verify the owner's"
+! ed_verify "$REL" "$OUT/release-mirror/jkiv-files/release.sig" "$PK_HEX" || die "the test key verifies as the release key"
+rm -rf "$OUT/release-mirror"
+REL_SHA=$(sha256sum "$REL" | cut -d' ' -f1)
+printf 'release_sha=%s\nlist_sha=%s\nbuild=%s\n' "$REL_SHA" "$(sha256sum "$LIST" | cut -d' ' -f1)" "$BUILD_WANT" > "$STATE_A"
+say "step A done: sign this file, then run JK_STEP=B"
+echo "   release.txt: $REL"
+echo "   sha256:      $REL_SHA"
+echo "   bytes:       $(stat -c %s "$REL"), lines: $(wc -l < "$REL")"
+echo "   signature:   raw 64-byte Ed25519 of release.txt -> ${JK_RELEASE_SIG:-$OUT/release.sig}"
+exit 0
+fi
+
+# ---- step B: the owner's signature, then the package ------------------------------------------------------------
+[ -f "$STATE_A" ] && [ -f "$REL" ] && [ -f "$LIST" ] || die "run JK_STEP=A first"
+want_rel=$(sed -n 's/^release_sha=//p' "$STATE_A"); want_list=$(sed -n 's/^list_sha=//p' "$STATE_A")
+[ "$(sed -n 's/^build=//p' "$STATE_A")" = "$BUILD_WANT" ] || die "step A was for '$(sed -n 's/^build=//p' "$STATE_A")', this is '$BUILD_WANT'"
+[ "$(sha256sum "$REL" | cut -d' ' -f1)" = "$want_rel" ] || die "release.txt changed since step A"
+[ "$(sha256sum "$LIST" | cut -d' ' -f1)" = "$want_list" ] || die "the file list changed since step A"
+SIG="${JK_RELEASE_SIG:-$OUT/release.sig}"
+say "release signature"
+echo "   release.txt ${want_rel:0:16}"
+rm -f "$STAGE/jkiv-files/release.sig"
+build_release_check
+if [ -f "$SIG" ]; then
+    [ "$(stat -c %s "$SIG")" = 64 ] || die "$SIG is not a raw 64-byte Ed25519 signature"
+    ed_verify "$REL" "$SIG" "$PK_HEX" || die "release.sig does not verify against jk_release_key.h for this release.txt: not packaged"
+    cp "$SIG" "$STAGE/jkiv-files/release.sig"
+    printf 'jkiv-files/release.sig\t%s\n' "$STAGE/jkiv-files/release.sig" >> "$LIST"
+    # the launcher's own check, real key, on a mirror of the package: every file still at its signed hash
+    mirror
+    "$RCHECK" "$OUT/release-mirror" | sed 's/^/   /' || die "the launcher would not show OFFICIAL for this package"
+    rm -rf "$OUT/release-mirror"
+    echo "   release.sig $(sha256sum "$SIG" | cut -c1-16) verified: Official Build"
+elif [ "${JK_UNSIGNED:-0}" = 1 ]; then
+    echo "   no release.sig (JK_UNSIGNED=1): Unofficial build"
+else
+    die "no release.sig at $SIG: the owner signs $REL first (JK_UNSIGNED=1 packs an Unofficial build)"
+fi
+rm -rf "$OUT/package"; mkdir -p "$OUT/package"
 
 say "gp4 + pkg"
 python3 -I "$here/make_gp4.py" "$OUT/jkiv.gp4" "$CONTENT_ID" "$LIST"

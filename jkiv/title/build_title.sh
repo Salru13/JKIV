@@ -57,6 +57,10 @@ done
 # src and native are real folders in the base tree: they are copies now, the rest stays linked
 [ ! -L "$OUT/prospero/src" ] && [ ! -L "$OUT/prospero/native" ] || { echo "build_title: src/native are links" >&2; exit 1; }
 cp "$launcher"/src/*.c "$launcher"/src/*.h "$OUT/prospero/src/"
+# r13: the release badge's Ed25519 verify. prospero/third_party is a link into another tree (never written), so
+# TweetNaCl goes to src/tweetnacl/ (not compiled on its own: src/jk_ed25519.c includes it)
+mkdir -p "$OUT/prospero/src/tweetnacl"
+cp "$launcher/third_party/tweetnacl/tweetnacl.c" "$launcher/third_party/tweetnacl/tweetnacl.h" "$OUT/prospero/src/tweetnacl/"
 cp "$launcher/build/gen/jk_font.h" "$launcher/build/gen/jk_font_data.c" "$OUT/prospero/src/"
 cp "$here/jk_title_host.inc" "$OUT/prospero/native/"
 # the build name shown in About and the support bundle: JK_BUILD=r11 -> "JKIV 1.00 r11"

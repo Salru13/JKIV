@@ -6,7 +6,11 @@
 
 #define JK_S_PRODUCT "JKIV"
 #define JK_S_VERSION "JKIV 1.00"
+#define JK_S_AUTHOR "XxXJoker13XxX"
+#define JK_S_OFFICIAL_URL "github.com/Salru13/JKIV"
+/* the release badge, top right of every screen (r13): only a verified signed package is official */
 #define JK_S_BADGE "Unofficial build"
+#define JK_S_BADGE_OFFICIAL "Official Build by " JK_S_AUTHOR
 #define JK_S_ROOT "/data/JKIV"
 #define JK_S_DIR_GTAIV "/data/JKIV/GTAIV"
 #define JK_S_DIR_VC "/data/JKIV/VC"
@@ -122,6 +126,17 @@
 /* about */
 #define JK_S_ABOUT_HEAD "ABOUT"
 #define JK_S_ABOUT_ENGINE "Engine"
+/* About: the three release states (never block PLAY) */
+#define JK_S_A_OFFICIAL "OFFICIAL RELEASE"
+#define JK_S_A_OFFICIAL_B "This copy of JKIV is an official release. Its files match the list signed by the JKIV project."
+#define JK_S_A_UNOFFICIAL "UNOFFICIAL BUILD"
+#define JK_S_A_UNOFFICIAL_B "This copy of JKIV could not be verified as an official release. It may have been changed or repackaged by someone else. It still works as normal; nothing has been turned off."
+#define JK_S_A_CHANGED "CHANGED FILES"
+#define JK_S_A_CHANGED_B "This package was signed by the JKIV project, but some of its files are different from the signed list. Someone may have changed them after release. It still works as normal."
+#define JK_S_A_NO_SIG "No signature was found in this package."
+#define JK_S_A_GET "Get the official release from " JK_S_OFFICIAL_URL
+#define JK_S_A_SIGNED "Signed by"
+#define JK_S_A_OFFICIAL_ROW "Official"
 #define JK_S_ABOUT_LICENCES "Licences and credits are in the package: licenses/ and jkiv-files/about/."
 
 /* help */

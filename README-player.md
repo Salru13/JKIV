@@ -1,7 +1,9 @@
 # JKIV 1.00
 
 Play your own PC copy of **GTA IV** (left side) and **Vice City Nextgen** (right side) on a PS4 with GoldHEN.
-JKIV is an unofficial build; it contains no game files. Use only copies you own.
+JKIV is a fan project, not made by or affiliated with the publisher of the games; it contains no game files.
+Use only copies you own. The official release is at github.com/Salru13/JKIV: its launcher shows
+"Official Build by XxXJoker13XxX" top right. Any other copy shows "Unofficial build", and SETTINGS > ABOUT says why.
 
 ## You need
 

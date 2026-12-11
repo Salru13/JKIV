@@ -73,13 +73,17 @@ static void chrome(JkFrame *f, const JkivModel *m, const char *hints)
     jk_background(f);
     jk_fill_alpha(f, 0, 0, JK_W, JK_H, JK_RGB_INK, 90);
     jk_wordmark(f, X0, 60, JK_FONT_MENU);
-    int bw = jk_text_width(JK_FONT_HINT, JK_S_BADGE);
-    jk_plate(f, X1 - bw - 40, 70, bw + 40, 52, JK_RGB_ASPHALT, 200);
-    jk_text(f, JK_FONT_HINT, X1 - bw - 20, 80, JK_S_BADGE, JK_RGB_SMOKE);
+    /* r13: "Official Build by ..." only for a verified signed package, with a green dot; else "Unofficial build" */
+    int official = m->release.state == JK_REL_OFFICIAL;
+    const char *badge = official ? JK_S_BADGE_OFFICIAL : JK_S_BADGE;
+    int bw = jk_text_width(JK_FONT_HINT, badge), dot = official ? 34 : 0;
+    jk_plate(f, X1 - bw - 40 - dot, 70, bw + 40 + dot, 52, JK_RGB_ASPHALT, 200);
+    if (official) jk_plate(f, X1 - bw - 20 - dot, 88, 16, 16, JK_RGB_OK, 255);
+    jk_text(f, JK_FONT_HINT, X1 - bw - 20, 80, badge, official ? JK_RGB_CHALK : JK_RGB_SMOKE);
     jk_fill_alpha(f, 0, JK_H - 96, JK_W, 96, JK_RGB_INK, 200);
     if (hints) hints_line(f, X0, JK_H - 72, hints);
-    const char *b = m->build_id ? m->build_id : JK_S_VERSION;
-    jk_text(f, JK_FONT_HINT, X1 - jk_text_width(JK_FONT_HINT, b), JK_H - 72, b, JK_RGB_SMOKE);
+    /* owner r13: only the version, never the internal build id (rNN), on screen */
+    jk_text(f, JK_FONT_HINT, X1 - jk_text_width(JK_FONT_HINT, JK_S_VERSION), JK_H - 72, JK_S_VERSION, JK_RGB_SMOKE);
 }
 
 static void heading(JkFrame *f, const char *t, const char *side, int g)
@@ -274,11 +278,39 @@ static void draw_folder(JkFrame *f, const JkivModel *m)
     wrap_text(f, JK_FONT_BODY, X0, y + 30, 1500, JK_S_FOLDER_COPY, JK_RGB_SMOKE);
 }
 
+/* About, right column: the release state (OFFICIAL RELEASE / UNOFFICIAL BUILD / CHANGED FILES) */
+static int about_release(JkFrame *f, const JkRelease *r)
+{
+    enum { RX = 1000, RW = X1 - 1000 };
+    const char *head = r->state == JK_REL_OFFICIAL ? JK_S_A_OFFICIAL : r->state == JK_REL_CHANGED ? JK_S_A_CHANGED : JK_S_A_UNOFFICIAL;
+    const char *body = r->state == JK_REL_OFFICIAL ? JK_S_A_OFFICIAL_B : r->state == JK_REL_CHANGED ? JK_S_A_CHANGED_B : JK_S_A_UNOFFICIAL_B;
+    uint32_t hc = r->state == JK_REL_OFFICIAL ? JK_RGB_OK : JK_RGB_RED_TEXT;
+    jk_text(f, JK_FONT_HEAD, RX, 270, head, hc);
+    int y = wrap_text(f, JK_FONT_BODY, RX, 350, RW, body, JK_RGB_CHALK) + 10;
+    char t[160];
+    if (r->state == JK_REL_UNOFFICIAL) y = wrap_text(f, JK_FONT_BODY, RX, y, RW, r->reason ? r->reason : JK_S_A_NO_SIG, JK_RGB_SMOKE);
+    if (r->state == JK_REL_CHANGED && r->changed > 0) {
+        snprintf(t, sizeof t, "%d file%s differ%s from the signed list.", r->changed, r->changed == 1 ? "" : "s", r->changed == 1 ? "s" : "");
+        y = wrap_text(f, JK_FONT_BODY, RX, y, RW, t, JK_RGB_SMOKE);
+    }
+    y += 10;
+    if (r->state != JK_REL_UNOFFICIAL) {
+        snprintf(t, sizeof t, "%s: %s (ID %s)", JK_S_A_SIGNED, r->key_label ? r->key_label : "JKIV release key", r->key_id ? r->key_id : "?");
+        y = wrap_text(f, JK_FONT_BODY, RX, y, RW, t, JK_RGB_SMOKE);
+    }
+    if (r->state == JK_REL_OFFICIAL) {
+        snprintf(t, sizeof t, "%s: %s", JK_S_A_OFFICIAL_ROW, JK_S_OFFICIAL_URL);
+        return wrap_text(f, JK_FONT_BODY, RX, y, RW, t, JK_RGB_CHALK);
+    }
+    return wrap_text(f, JK_FONT_BODY, RX, y, RW, JK_S_A_GET, JK_RGB_CHALK);
+}
+
 static void draw_about(JkFrame *f, const JkivModel *m)
 {
     chrome(f, m, JK_K_CIRCLE " Back");
     heading(f, JK_S_ABOUT_HEAD, NULL, 0);
-    jk_text(f, JK_FONT_HEAD, X0, 270, m->build_id ? m->build_id : JK_S_VERSION, JK_RGB_CHALK);
+    jk_text(f, JK_FONT_HEAD, X0, 270, JK_S_VERSION, JK_RGB_CHALK);
+    int rb = about_release(f, &m->release);
     char t[200];
     snprintf(t, sizeof t, "%s: %s", JK_S_ABOUT_ENGINE, m->engine_name);
     jk_text(f, JK_FONT_BODY, X0, 350, t, JK_RGB_CHALK);
@@ -288,7 +320,7 @@ static void draw_about(JkFrame *f, const JkivModel *m)
         jk_text(f, JK_FONT_BODY, X0 + 20, y, m->comp[i][0], JK_RGB_SMOKE);
         jk_text(f, JK_FONT_BODY, X0 + 400, y, m->comp[i][1], JK_RGB_CHALK);
     }
-    wrap_text(f, JK_FONT_BODY, X0, y + 30, 1500, JK_S_ABOUT_LICENCES, JK_RGB_SMOKE);
+    wrap_text(f, JK_FONT_BODY, X0, (y > rb ? y : rb) + 30, 1500, JK_S_ABOUT_LICENCES, JK_RGB_SMOKE);
 }
 
 /* ---- HELP (r11, owner: a complete help of 8 pages) ---------------------------------------------
@@ -351,10 +383,10 @@ static const HelpPage HELP[] = {
       "or acts strange (saves are kept), or takes JKIV's patches out of the game folder. Each one asks first.",
       NULL },
     { "ABOUT", JKIV_GTAIV,
-      "SETTINGS > ABOUT shows the version and build (with the engine set and seed checksums): give these when you ask "
-      "for help.\n"
+      "SETTINGS > ABOUT shows the version, whether this copy is an official release, and the engine set and seed "
+      "checksums: give these when you ask for help. The official release is at github.com/Salru13/JKIV.\n"
       "Licences and credits are in the package: licenses/ and jkiv-files/about/.\n"
-      "JKIV is an unofficial project, not made by or affiliated with the publisher of the games. No game files are "
+      "JKIV is a fan project, not made by or affiliated with the publisher of the games. No game files are "
       "included. Only use game copies you own.",
       NULL },
 };

@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "jk_release.h"
 #include "jk_ui.h"
 #include "jkiv_engine.h"
 #include "jkiv_game.h"
@@ -39,7 +40,8 @@ typedef struct JkivServices {
     const char *const *app_roots; /* where seed "app:" entries resolve (e.g. "/app0") */
     int napp_roots;
     const char *usb_dir;          /* a USB drive's root, or NULL */
-    const char *build_id;         /* "JKIV 1.00" */
+    const char *build_id;         /* internal build id ("JKIV 1.00 r13"): logs and support bundle only, never on screen */
+    const unsigned char *release_pk; /* the release key; NULL: JK_RELEASE_PK (tests pass their own) */
     const char *local_user;       /* the PS4 user name, masked in bundles; may be NULL */
     const char *console_model;    /* "PS4" / "PS4 Pro" / NULL (unknown) */
     const char *start_failure;    /* the last PLAY died before the first frame: its note, else NULL */
@@ -94,6 +96,7 @@ typedef struct JkivModel {
     char comp[8][2][48];              /* ABOUT: component name + sha8 */
     int ncomp;
     int siren;
+    JkRelease release;                /* the Official Build badge and About (jk_release.h) */
 } JkivModel;
 
 typedef struct JkivDecision {

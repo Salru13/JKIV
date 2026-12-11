@@ -6,6 +6,7 @@
 #include "jk_art.h"
 #include "jk_fs.h"
 #include "jk_loader.h"
+#include "jk_release_key.h"
 #include "jk_seed.h"
 #include "jk_sha256.h"
 #include "jk_strings.h"
@@ -1282,7 +1283,7 @@ static void do_bundle(JkivApp *a)
     in.log_files = list;
     in.state = state;
     in.pace = v->fps60 ? "60" : "30";
-    in.release = "unofficial";
+    in.release = jk_release_word(&a->m.release);
     int usb = 0;
     if (jk_support_bundle(&in, a->m.bundle_dir, sizeof a->m.bundle_dir, &usb) == 0) {
         a->m.bundle_state = 1;
@@ -1312,6 +1313,19 @@ int jkiv_app_init(JkivApp *a, const JkivServices *s, JkFrame *frame)
     (void)jkiv_layout_make(s->product_root, s->system_root, s->logs_dir);
     if (load_engine(a) != 0) logf_(a, "engine set: %s", a->eng_why);
     a->m.build_id = s->build_id;
+    {   /* the Official Build badge (r13): <app root>/jkiv-files/release.txt + release.sig; never blocks anything */
+        char root[400];
+        jkiv_cpy(root, sizeof root, s->files_dir);
+        char *cut = strrchr(root, '/');
+        if (cut && cut != root && cut[1]) {
+            *cut = 0;
+            (void)jk_release_verify_in(root, cut + 1, JK_RELEASE_HEADER, s->release_pk ? s->release_pk : JK_RELEASE_PK, &a->m.release);
+        } else {
+            memset(&a->m.release, 0, sizeof a->m.release);
+        }
+        logf_(a, "release %s changed=%d files=%d build=%s", jk_release_word(&a->m.release), a->m.release.changed,
+              a->m.release.files, a->m.release.version ? a->m.release.version : "-");
+    }
     jkiv_cpy(a->m.engine_name, sizeof a->m.engine_name, a->eng_ok ? a->eng.name : "-");
     jkiv_cpy(a->m.engine_id, sizeof a->m.engine_id, a->eng_ok ? a->eng.id : "-");
     {   /* which build this is: the engine set and seed checksums (review #5) */

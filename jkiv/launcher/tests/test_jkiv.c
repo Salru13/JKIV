@@ -12,6 +12,7 @@
 #include "jkiv_app.h"
 #include "jkiv_engine.h"
 #include "jkiv_game.h"
+#include "jk_sign.h"
 
 #include <stdint.h>
 
@@ -832,6 +833,103 @@ static void player_text_plain(void)
     jkiv_app_free(&a);
 }
 
+/* r13: release.txt over <app>/eboot.bin + every file under jkiv-files (as make_pkg writes it), signed with the test key */
+static void write_release(void)
+{
+    char app[400], cmd[2400], list[400], txt[600], sig[600];
+    snprintf(app, sizeof app, "%s/app", T);
+    tmp_put(app, "eboot.bin", "ELF eboot stand-in\n");
+    snprintf(list, sizeof list, "%s/release-list", T);
+    snprintf(txt, sizeof txt, "%s/release.txt", FILES);
+    snprintf(sig, sizeof sig, "%s/release.sig", FILES);
+    unlink(txt); unlink(sig);
+    snprintf(cmd, sizeof cmd, "cd '%s' && { echo 'JKIV-RELEASE 1'; echo 'build JKIV 1.00 r13'; "
+             "{ echo eboot.bin; find jkiv-files -type f | LC_ALL=C sort; } | while read -r f; do printf '%%s  %%s\\n' \"$(sha256sum \"$f\" | cut -c1-64)\" \"$f\"; done; } > '%s' && mv '%s' '%s'",
+             app, list, list, txt);
+    if (system(cmd) != 0) { fprintf(stderr, "release list failed\n"); exit(2); }
+    sign_file(txt, sig);
+}
+
+static void release_badge(void)
+{
+    JkivServices s = services();
+    s.release_pk = test_pk;
+    static JkivApp a;
+    static JkFrame f1, f2;
+    static uint8_t p1[JK_W * JK_H * 4], p2[JK_W * JK_H * 4];
+    f1 = (JkFrame){ p1, JK_W, JK_H, JK_W * 4 };
+    f2 = (JkFrame){ p2, JK_W, JK_H, JK_W * 4 };
+    tmp_put(FILES, "about/CREDITS.txt", "credits\n");
+    /* green: signed, every file at its hash */
+    write_release();
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK_EQ(a.m.release.state, JK_REL_OFFICIAL);
+    CHECK(a.m.release.files > 5 && a.m.release.changed == 0);
+    CHECK(a.m.release.version && !strcmp(a.m.release.version, "JKIV 1.00 r13"));
+    /* the badge differs from an unofficial one; the internal build id (rNN) is never drawn */
+    a.m.screen = JKS_HOME;
+    jkiv_draw(&f1, &a.m);
+    JkRelease keep = a.m.release;
+    a.m.release.state = JK_REL_UNOFFICIAL;
+    jkiv_draw(&f2, &a.m);
+    CHECK(memcmp(p1, p2, sizeof p1) != 0);
+    a.m.release = keep;
+    for (JkivScreen sc = JKS_HOME; sc <= JKS_ABOUT; sc++) {
+        a.m.screen = sc;
+        a.m.build_id = "JKIV 1.00";
+        jkiv_draw(&f1, &a.m);
+        a.m.build_id = "JKIV 1.00 r13";
+        jkiv_draw(&f2, &a.m);
+        CHECK(memcmp(p1, p2, sizeof p1) == 0);
+    }
+    a.m.build_id = s.build_id;
+    jkiv_app_free(&a);
+    /* red: a file of the package changed after signing -> CHANGED FILES, PLAY still works */
+    tmp_put(FILES, "about/CREDITS.txt", "credits, edited\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK_EQ(a.m.release.state, JK_REL_CHANGED);
+    CHECK_EQ(a.m.release.changed, 1);
+    char why[300] = "";
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && a.dec.start == 1);
+    jkiv_app_free(&a);
+    /* red: the engine's own file changed -> CHANGED FILES too */
+    tmp_put(FILES, "about/CREDITS.txt", "credits\n");
+    char p[600];
+    snprintf(p, sizeof p, "%s/app/eboot.bin", T);
+    tmp_put(T, "app/eboot.bin", "another eboot\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK_EQ(a.m.release.state, JK_REL_CHANGED);
+    CHECK_EQ(a.m.release.changed, 1);
+    jkiv_app_free(&a);
+    /* red: a bad signature (list edited after signing) -> UNOFFICIAL with the reason */
+    write_release();
+    char txt[600];
+    snprintf(txt, sizeof txt, "%s/release.txt", FILES);
+    FILE *fp = fopen(txt, "ab");
+    fputs("0000000000000000000000000000000000000000000000000000000000000000  jkiv-files/about/CREDITS.txt\n", fp);
+    fclose(fp);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK_EQ(a.m.release.state, JK_REL_UNOFFICIAL);
+    CHECK(a.m.release.reason != NULL);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && a.dec.start == 1);
+    jkiv_app_free(&a);
+    /* the real release key: a test-signed package is never official */
+    write_release();
+    s.release_pk = NULL;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK_EQ(a.m.release.state, JK_REL_UNOFFICIAL);
+    jkiv_app_free(&a);
+    /* no signature: UNOFFICIAL, no reason ("No signature was found") */
+    snprintf(p, sizeof p, "%s/release.sig", FILES);
+    unlink(p);
+    s.release_pk = test_pk;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK_EQ(a.m.release.state, JK_REL_UNOFFICIAL);
+    CHECK(a.m.release.reason == NULL);
+    jkiv_app_free(&a);
+    unlink(txt);
+}
+
 static void goldens(void)
 {
     JkivServices s = services();
@@ -887,6 +985,23 @@ static void goldens(void)
         snprintf(p, sizeof p, "%s/repair-confirm.png", pv);
         CHECK(jk_png_write(p, &f) == 0);
         a.m.repair_confirm = 0;
+        /* r13: About in the three release states */
+        static const struct { JkReleaseState st; int changed; const char *n; } R[] = {
+            { JK_REL_OFFICIAL, 0, "about-official" }, { JK_REL_CHANGED, 2, "about-changed" }, { JK_REL_UNOFFICIAL, 0, "about-unofficial" } };
+        JkRelease keep = a.m.release;
+        for (size_t k = 0; k < 3; k++) {
+            a.m.release = (JkRelease){ R[k].st, "JKIV 1.00 r13", R[k].st ? "JKIV release key" : NULL, "AC6DB37B", NULL, R[k].changed, 1700 };
+            a.m.screen = JKS_ABOUT;
+            jkiv_draw(&f, &a.m);
+            snprintf(p, sizeof p, "%s/%s.png", pv, R[k].n);
+            CHECK(jk_png_write(p, &f) == 0);
+        }
+        a.m.screen = JKS_HOME; a.m.active = 0;
+        a.m.release.state = JK_REL_OFFICIAL;
+        jkiv_draw(&f, &a.m);
+        snprintf(p, sizeof p, "%s/home-official.png", pv);
+        CHECK(jk_png_write(p, &f) == 0);
+        a.m.release = keep;
         a.m.screen = JKS_HELP;
         for (int hp = 0; hp < jkiv_help_pages(); hp++) {
             a.m.help_page = hp;
@@ -900,6 +1015,7 @@ static void goldens(void)
 
 int main(void)
 {
+    test_keys();
     make_package();
     RUN(exe_versions);
     RUN(compose_limits);
@@ -910,6 +1026,7 @@ int main(void)
     RUN(fusionfix_cfg_anywhere);
     RUN(warm_caches);
     RUN(player_text_plain);
+    RUN(release_badge);
     RUN(server_log_self_check);
     RUN(fps60_default_and_migration);
     RUN(fastwait_switch);
