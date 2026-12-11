@@ -1,0 +1,21 @@
+[application]
+id = @ID@
+name = @NAME@
+executable = @EXE@
+working_directory = @WORKDIR@
+arguments = -availablevidmem 1024 -width 1920 -height 1080
+dll_overrides = d3d9=n,b
+prefix = @PREFIX@
+runtime = wine-wow64
+architecture = pe32
+graphics = dxvk
+[display]
+desktop = 1920x1080
+scaling = fit
+[input]
+mode = xinput
+[runtime]
+fast_clock = true
+cpu = native
+[debug]
+winedebug = @WINEDEBUG@

@@ -1,0 +1,923 @@
+#include <ctype.h>
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* Copyright 2026 XxXJoker13XxX and contributors */
+/* JKIV: game detection, the std-38 engine set, install + PLAY on a fake package, goldens of every screen. */
+#include "jk_test.h"
+#include "jk_tmp.h"
+#include "jk_fs.h"
+#include "jk_png.h"
+#include "jk_strings.h"
+#include "jk_art.h"
+#include "jk_sha256.h"
+#include "jkiv_app.h"
+#include "jkiv_engine.h"
+#include "jkiv_game.h"
+
+#include <stdint.h>
+
+static char T[256], FILES[320], ROOT[320], SYS[340], LOGS[340];
+
+static void put_bin(const char *path, const unsigned char *d, size_t n)
+{
+    char dir[1024];
+    snprintf(dir, sizeof dir, "%s", path);
+    for (char *p = dir + 1; *p; p++) if (*p == '/') { *p = 0; mkdir(dir, 0755); *p = '/'; }
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); exit(2); }
+    fwrite(d, 1, n, f);
+    fclose(f);
+}
+
+static void wr32(unsigned char *p, uint32_t v) { p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8); p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24); }
+
+/* a minimal PE32 with SizeOfImage and a VS_FIXEDFILEINFO */
+static void fake_exe(const char *path, uint32_t soi, unsigned a, unsigned b, unsigned c, unsigned d)
+{
+    unsigned char x[0x400];
+    memset(x, 0, sizeof x);
+    x[0] = 'M'; x[1] = 'Z';
+    wr32(x + 0x3c, 0x80);
+    memcpy(x + 0x80, "PE\0\0", 4);
+    x[0x98] = 0x0b; x[0x99] = 0x01;
+    wr32(x + 0x98 + 56, soi);
+    static const unsigned char sig[4] = { 0xBD, 0x04, 0xEF, 0xFE };
+    memcpy(x + 0x200, sig, 4);
+    wr32(x + 0x208, a << 16 | b);
+    wr32(x + 0x20c, c << 16 | d);
+    put_bin(path, x, sizeof x);
+}
+
+static int file_has(const char *path, const char *needle)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    static char buf[1 << 20];
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return strstr(buf, needle) != NULL;
+}
+
+static int file_is(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    char buf[4096];
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return !strcmp(buf, text);
+}
+
+static const char REG[] = "WINE REGISTRY Version 2\n;; All keys relative to \\\\User\\\\S-1-5-21-0-0-0-1000\n\n"
+                          "[Environment] 1700000000\n\"TEMP\"=\"C:\\\\users\\\\prospero\\\\Temp\"\n\"DXVK_OLD\"=\"1\"\n\n"
+                          "[Software\\\\Wine] 1700000000\n\n";
+
+static void make_package(void)
+{
+    tmp_dir(T, sizeof T);
+    snprintf(FILES, sizeof FILES, "%s/app/jkiv-files", T);
+    snprintf(ROOT, sizeof ROOT, "%s/JKIV", T);
+    snprintf(SYS, sizeof SYS, "%s/System", ROOT);
+    snprintf(LOGS, sizeof LOGS, "%s/Logs", ROOT);
+    char src[400], cmd[4096];
+    snprintf(src, sizeof src, "%s/src", T);
+    tmp_put(src, "d3d9.dll", "client 8b6ab5d1 stand-in\n");
+    tmp_put(src, "vcfast-vc.asi", "vcfast vc stand-in\n");
+    tmp_put(src, "vcfast-iv.asi", "vcfast iv stand-in\n");
+    tmp_put(src, "dxvk30.conf", "[GTAIV.exe]\nd3d9.maxFrameRate = 30\n");
+    tmp_put(src, "dxvk60.conf", "[GTAIV.exe]\nd3d9.maxFrameRate = 60\n");
+    tmp_put(FILES, "engines/engines.ini", "[engines]\ndefault = std-38\n");
+    snprintf(cmd, sizeof cmd,
+             "python3 -I %s/../engines/make_engine_set.py %s/../engines/std-38 %s/engines/std-38 "
+             "d3d9.dll=%s/d3d9.dll vcfast-vc.asi=%s/vcfast-vc.asi vcfast-iv.asi=%s/vcfast-iv.asi "
+             "dxvk30.conf=%s/dxvk30.conf dxvk60.conf=%s/dxvk60.conf >/dev/null",
+             JK_ROOT_DIR, JK_ROOT_DIR, FILES, src, src, src, src, src);
+    if (system(cmd) != 0) { fprintf(stderr, "make_engine_set failed\n"); exit(2); }
+    /* the seed: three folders and user.reg */
+    char sha[65], rel[128], idx[1024], seed[400];
+    snprintf(seed, sizeof seed, "%s/seed", FILES);
+    jk_sha256_hex(REG, strlen(REG), sha);
+    snprintf(rel, sizeof rel, "objects/%s", sha);
+    tmp_put(seed, rel, REG);
+    snprintf(idx, sizeof idx, "JKSEED 1\nd drive_c\nd drive_c/windows\nd drive_c/windows/syswow64\nf %s %zu user.reg obj\n", sha, strlen(REG));
+    tmp_put(seed, "index.txt", idx);
+    /* GTA IV 1.0.8.0 with a foreign vcfast.asi, VC with its requirements */
+    char p[600];
+    snprintf(p, sizeof p, "%s/GTAIV/GTAIV.exe", ROOT);
+    fake_exe(p, JKIV_SOI_IV, 1, 0, 8, 0);
+    snprintf(p, sizeof p, "%s/GTAIV", ROOT);
+    tmp_put(p, "vcfast.asi", "the player's own asi\n");
+    snprintf(p, sizeof p, "%s/VC/GTAIV.exe", ROOT);
+    fake_exe(p, JKIV_SOI_VC, 1, 0, 8, 0);
+    snprintf(p, sizeof p, "%s/VC", ROOT);
+    tmp_put(p, "xlive.dll", "ual\n");
+    tmp_put(p, "update/readme.txt", "x\n");
+}
+
+static int presents;
+static int s_present(void *c, const JkFrame *f) { (void)c; (void)f; presents++; return 0; }
+static uint64_t s_now(void *c) { (void)c; static uint64_t t; return t += 1000000; }
+static void s_sleep(void *c, uint32_t us) { (void)c; (void)us; }
+
+static JkivServices services(void)
+{
+    static const char *roots[1];
+    static char app[320];
+    snprintf(app, sizeof app, "%s/app", T);
+    roots[0] = app;
+    JkivServices s = { 0 };
+    s.present = s_present; s.now_ns = s_now; s.sleep_us = s_sleep;
+    s.product_root = ROOT; s.system_root = SYS; s.logs_dir = LOGS; s.files_dir = FILES;
+    s.app_roots = roots; s.napp_roots = 1;
+    s.build_id = "JKIV 1.00";
+    return s;
+}
+
+static void exe_versions(void)
+{
+    char d[300], p[400];
+    tmp_dir(d, sizeof d);
+    snprintf(p, sizeof p, "%s/GTAIV.exe", d);
+    JkivExe e;
+    fake_exe(p, JKIV_SOI_IV, 1, 0, 8, 0);
+    jkiv_exe_inspect(d, &e);
+    CHECK(e.state == JKIV_EXE_OK && e.recommended && !strcmp(e.variant, "iv"));
+    fake_exe(p, 0x1000000, 1, 0, 7, 0);
+    jkiv_exe_inspect(d, &e);
+    CHECK(e.state == JKIV_EXE_OK && !e.recommended && !strcmp(e.label, "1.0.7.0"));
+    fake_exe(p, 0x1000000, 1, 2, 0, 59);
+    jkiv_exe_inspect(d, &e);
+    CHECK(e.complete_edition && !e.recommended);
+    tmp_rm_rf(d);
+}
+
+static void compose_limits(void)
+{
+    JkivEngine e;
+    char set[400], why[300] = "";
+    snprintf(set, sizeof set, "%s/engines/std-38", FILES);
+    CHECK(jkiv_engine_load(set, &e, why, sizeof why) == 0);
+    CHECK(!strcmp(e.id, "std-38") && e.cap_fps30 && e.cap_fps60 && e.cap_hud && e.cap_logs);
+    static JkivCompose c;
+    for (int g = 0; g < 2; g++)
+        for (int f = 0; f < 2; f++)
+            for (int l = 0; l < 4; l++) {
+                JkivComposeIn in = { g ? "vc" : "gtaiv", 1, f, l >> 1, l & 1, "/data/JKIV/System", "/data/JKIV/Logs" };
+                CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
+                CHECK(c.npenv <= 5);
+                CHECK(strlen(c.server_env) <= 259);
+                CHECK(!strcmp(c.vklift, "0x4cd"));
+                CHECK(!strcmp(c.flags, "diet scfast dskip"));
+                {   /* 30: the strict PACE + frame grid; 60: observe-only pacer, no grid */
+                    const char *pace = strstr(c.server_env, "DXVK_PS4_PACE=");
+                    CHECK(pace && !strstr(pace + 1, "DXVK_PS4_PACE="));
+                    CHECK(f ? !strncmp(pace, "DXVK_PS4_PACE=60o", 17) && (pace[17] == 0 || !isalnum((unsigned char)pace[17]))
+                                  : !strncmp(pace, "DXVK_PS4_PACE=60v/999/4/1/4/60000", 33));
+                    int grid = 0;
+                    for (int i = 0; i < c.nenv; i++) grid |= !strcmp(c.env[i].name, "VCFAST_FRAMEGRID");
+                    CHECK(grid == !f);
+                    for (int i = 0; i < c.npenv; i++) CHECK(strcmp(c.penv[i].name, "DXVK_PS4_PACE"));
+                }
+                CHECK(!strstr(c.server_env, "STATE_CACHE_DIR"));
+                CHECK(!(l & 1) || strstr(c.server_env, "DXVK_PS4_LOGS=1"));
+                /* r11 (review): the server opens dxn_server.txt only with a log folder. SERVER_ENV has no room
+                 * (223 + LOGS + dir = 278 > 259): it goes as a profile line, which reaches the server (V193
+                 * route, fps-choice G4V32 evidence). GTA IV + HUD + logs would be 6 lines: the HUD line yields. */
+                {
+                    char want[80];
+                    snprintf(want, sizeof want, "/data/JKIV/Logs/%s", g ? "vc" : "gtaiv");
+                    int dir = 0, hud = 0;
+                    for (int i = 0; i < c.npenv; i++) {
+                        dir |= !strcmp(c.penv[i].name, "DXVK_PS4_LOG_DIR") && !strcmp(c.penv[i].val, want);
+                        hud |= !strcmp(c.penv[i].name, "DXVK_PS4_FPS_HUD");
+                    }
+                    CHECK(dir == (l & 1));
+                    CHECK(hud == ((l >> 1) && !(g == 0 && (l & 1))));
+                    CHECK(!strstr(c.server_env, "LOG_DIR"));
+                    CHECK(c.hud_dropped == (g == 0 && l == 3));
+                }
+                /* common 3 (+ GTA IV cache 1) (+ HUD 1) (+ log dir 1), at most 5 */
+                CHECK(c.npenv == ((g ? 3 : 4) + (l >> 1) + (l & 1) > 5 ? 5 : (g ? 3 : 4) + (l >> 1) + (l & 1)));
+                int race = 0;
+                for (int i = 0; i < c.nenv; i++) race |= !strcmp(c.env[i].name, "DXVK_PS4_RACE_LOCK") && !strcmp(c.env[i].val, "0");
+                CHECK(race);
+                CHECK(!strcmp(c.conf, f ? "conf60" : "conf30"));
+                CHECK(strstr(c.server_env, f ? "DXVK_PS4_PACE=60o" : "DXVK_PS4_PACE=60v/999/4/1/4/60000") != NULL);
+            }
+    JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
+    CHECK(strlen(c.server_env) == 223);      /* the v37 SERVER_ENV, byte for byte */
+    int popcap = 0, dedup = 0;
+    for (int i = 0; i < c.nenv; i++) { if (!strcmp(c.env[i].name, "VCFAST_POPCAP")) popcap = 1; if (!strcmp(c.env[i].name, "VCFAST_DEDUP")) dedup = 1; }
+    CHECK(popcap && dedup);                  /* POPCAP on GTA IV too (night campaign: car spikes 13 -> 1) */
+    JkivComposeIn gen = { "gtaiv", 0, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    CHECK(jkiv_compose(&e, &gen, &c, why, sizeof why) == 0);
+    dedup = 0;
+    for (int i = 0; i < c.nenv; i++) if (!strncmp(c.env[i].name, "VCFAST_", 7)) dedup = 1;
+    CHECK(!dedup);                           /* general tier: no extra patches */
+    /* six profile lines are refused */
+    JkivEngine bad = e;
+    JkivLine extra[8];
+    memset(extra, 0, sizeof extra);
+    bad.lines = calloc((size_t)e.n + 2, sizeof *bad.lines);
+    memcpy(bad.lines, e.lines, sizeof *e.lines * (size_t)e.n);
+    snprintf(bad.lines[e.n].sec, 40, "game.vc");
+    snprintf(bad.lines[e.n].key, 24, "penv");
+    snprintf(bad.lines[e.n].val, 320, "PW_EXTRA=1");
+    bad.lines[e.n + 1] = bad.lines[e.n];
+    snprintf(bad.lines[e.n + 1].val, 320, "PW_EXTRA2=1");
+    bad.n = e.n + 2;   /* VC: common 3 + HUD 1 + 2 = 6 > 5 */
+    JkivComposeIn vc = { "vc", 1, 0, 1, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    CHECK(jkiv_compose(&bad, &vc, &c, why, sizeof why) < 0);
+    free(bad.lines);
+    jkiv_engine_free(&e);
+}
+
+static void play_flow(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.eng_ok);
+    CHECK(a.m.g[0].exe.recommended && a.m.g[1].exe.recommended);
+    CHECK(a.m.g[1].req_missing == 0);
+    CHECK(a.m.g[0].installed == JKIV_INST_NONE);
+    char why[300] = "", p[600];
+    CHECK(a.m.g[0].fps60 == 1);   /* r11: Up to 60 FPS is the default; this flow picks the 30 FPS lock */
+    jkiv_app_free(&a);
+    tmp_put(SYS, "games/gtaiv/settings.ini", "fps60=0\nhud=0\nfpsv=2\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].fps60 == 0);
+    /* GTA IV 30 */
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(!strcmp(a.dec.profile_id, "jkiv-gtaiv") && a.dec.start == 1);
+    CHECK(strstr(a.dec.exe, "Z:\\") == a.dec.exe && strstr(a.dec.exe, "\\GTAIV\\GTAIV.exe"));
+    snprintf(p, sizeof p, "%s/prefixes/gtaiv/drive_c/windows/syswow64/d3d9.dll", SYS);
+    CHECK(file_is(p, "client 8b6ab5d1 stand-in\n"));
+    snprintf(p, sizeof p, "%s/GTAIV/vcfast.asi", ROOT);
+    CHECK(file_is(p, "vcfast iv stand-in\n"));
+    snprintf(p, sizeof p, "%s/backup/gtaiv/nostamp/vcfast.asi", SYS);
+    CHECK(file_is(p, "the player's own asi\n"));
+    snprintf(p, sizeof p, "%s/profiles/jkiv-gtaiv.profile", SYS);
+    CHECK(file_has(p, "prefix = gtaiv\n") && file_has(p, "id = jkiv-gtaiv\n") && file_has(p, "winedebug = -all\n"));
+    CHECK(file_has(p, "env = DXVK_CONFIG_FILE=") && !file_has(p, "PW_SERVER_PRIO") && file_has(p, "env = PW_SYNC_SPIN_US=0\n"));
+    snprintf(p, sizeof p, "%s/prefixes/gtaiv/user.reg", SYS);
+    CHECK(file_has(p, "\"DXVK_PS4_SERVER_ENV\"=\"DXVK_PS4_MAIN_SLICES=3,") && file_has(p, "\"VCFAST_DEDUP\"=\"4\""));
+    CHECK(file_has(p, "\"VCFAST_POPCAP\"=\"on:1024\"") && !file_has(p, "DXVK_OLD") && file_has(p, "\"TEMP\"="));
+    CHECK(file_has(p, "\"DXVK_LOG_LEVEL\"=\"none\""));
+    snprintf(p, sizeof p, "%s/vklift_g.txt", SYS);
+    CHECK(file_is(p, "0x4cd\n"));
+    /* r12 (lead): A2 fast waits OFF (lost wakes can hang a start): fastwait = 0 -> no <prefix>/pw_fastwait */
+    CHECK(!tmp_exists(SYS, "prefixes/gtaiv/pw_fastwait"));
+    /* r12 (owner): decommit keep 128 MiB on by default: engine.ini decommit_keep = 128 -> <prefix>/pw_decommit_keep
+     * (jkiv-wine-3 reads the file; not a profile line: GTA IV has no free one) */
+    snprintf(p, sizeof p, "%s/prefixes/gtaiv/pw_decommit_keep", SYS);
+    CHECK(file_is(p, "128\n"));
+    snprintf(p, sizeof p, "%s/radvg.env", SYS);
+    CHECK(file_has(p, "ORBIS_ARENA_MIB=256\n") && file_has(p, "ORBIS_ARENA_EXT_MIB=1792\n") && !file_has(p, "MESA_LOG_FILE"));
+    /* r11: the RADV cache folder reaches the driver only through radvg.env (libvulkan has its own environ) */
+    CHECK(file_has(p, "MESA_SHADER_CACHE_DIR=") && file_has(p, "/cache/radv\n"));
+    snprintf(p, sizeof p, "%s/engine/dxvk.conf", SYS);
+    CHECK(file_has(p, "maxFrameRate = 30"));
+    snprintf(p, sizeof p, "%s/engine/flags.txt", SYS);
+    CHECK(file_is(p, "diet scfast dskip\n"));
+    /* I1: logs off writes no launcher log anywhere */
+    CHECK(!tmp_exists(SYS, "state/launcher.log") && !tmp_exists(LOGS, "launcher.log"));
+    /* installed now; GTA IV 60 with logs on: no second install */
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].installed == JKIV_INST_OK);
+    a.m.g[0].fps60 = 1;
+    a.m.logs_on = 1;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    snprintf(p, sizeof p, "%s/engine/dxvk.conf", SYS);
+    CHECK(file_has(p, "maxFrameRate = 60"));
+    snprintf(p, sizeof p, "%s/prefixes/gtaiv/user.reg", SYS);
+    CHECK(file_has(p, "DXVK_PS4_PACE=60o") && file_has(p, "\"VCFAST_LOG\"=\"Z:\\\\") && !file_has(p, "DXVK_LOG_LEVEL\"=\"none"));
+    snprintf(p, sizeof p, "%s/radvg.env", SYS);
+    CHECK(file_has(p, "MESA_LOG_FILE=") && file_has(p, "/Logs/gtaiv/radv.log"));
+    /* I1: logs on: the launcher log is Logs/launcher.log, never System/state */
+    CHECK(tmp_exists(LOGS, "launcher.log") && !tmp_exists(SYS, "state/launcher.log"));
+    /* VC */
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    CHECK(!strcmp(a.dec.profile_id, "jkiv-vc"));
+    snprintf(p, sizeof p, "%s/VC/vcfast.asi", ROOT);
+    CHECK(file_is(p, "vcfast vc stand-in\n"));
+    snprintf(p, sizeof p, "%s/prefixes/vc/user.reg", SYS);
+    CHECK(file_has(p, "\"VCFAST_POPCAP\"=\"on:1024\"") && file_has(p, "\"VCFAST_SHADOW_SMALL\"=\"0.03125\""));
+    snprintf(p, sizeof p, "%s/profiles/jkiv-vc.profile", SYS);
+    CHECK(file_has(p, "env = PW_SYNC_SPIN_US=0\n") && file_has(p, "prefix = vc\n") && !file_has(p, "PW_SERVER_PRIO"));
+    /* a changed component means "Update needed" */
+    snprintf(p, sizeof p, "%s/games/vc/install.txt", SYS);
+    tmp_put(SYS, "games/vc/install.txt", "set std-37\n");
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[1].installed == JKIV_INST_UPDATE);
+    CHECK(a.m.g[0].installed == JKIV_INST_OK);
+    jkiv_app_free(&a);
+}
+
+static void missing_vc_requirements_block_play(void)
+{
+    char p[600];
+    snprintf(p, sizeof p, "%s/VC/xlive.dll", ROOT);
+    unlink(p);
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[1].req_missing == JKIV_REQ_LOADER);
+    char why[200];
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) < 0);
+    CHECK(a.m.screen == JKS_MESSAGE && !strcmp(a.m.msg_head, "E210"));
+    tmp_put(ROOT, "VC/xlive.dll", "ual\n");
+    jkiv_app_free(&a);
+}
+
+/* I3: a non-recommended exe gets only the general patches: a JKIV-placed vcfast.asi is moved to backup and
+ * journaled; a player's own vcfast.asi stays */
+static void general_exe_drops_jkiv_vcfast(void)
+{
+    char p[600], buf[4096];
+    snprintf(p, sizeof p, "%s/GTAIV/GTAIV.exe", ROOT);
+    fake_exe(p, 0x1000000, 1, 0, 7, 0);
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(!a.m.g[0].exe.recommended && a.m.g[0].installed == JKIV_INST_UPDATE);
+    char why[300] = "";
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(!tmp_exists(ROOT, "GTAIV/vcfast.asi"));
+    CHECK(tmp_get(SYS, "backup/gtaiv/nostamp-2/vcfast.asi", buf, sizeof buf) > 0 && !strcmp(buf, "vcfast iv stand-in\n"));
+    CHECK(tmp_get(SYS, "backup/gtaiv/nostamp/vcfast.asi", buf, sizeof buf) > 0 && !strcmp(buf, "the player's own asi\n"));
+    char ivsha[65];
+    jk_sha256_hex("vcfast iv stand-in\n", strlen("vcfast iv stand-in\n"), ivsha);
+    CHECK(tmp_get(SYS, "games/gtaiv/install.txt", buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "journal vcfast.asi") && strstr(buf, ivsha) && strstr(buf, "removed") && strstr(buf, "backup/gtaiv/nostamp-2"));
+    /* the record still matches: installed, the journal lines do not count */
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].installed == JKIV_INST_OK);
+    /* a player's own vcfast.asi on a general exe is left alone */
+    tmp_put(ROOT, "GTAIV/vcfast.asi", "another player asi\n");
+    tmp_put(SYS, "games/gtaiv/install.txt", "set old\n");
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(tmp_get(ROOT, "GTAIV/vcfast.asi", buf, sizeof buf) > 0 && !strcmp(buf, "another player asi\n"));
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/GTAIV/vcfast.asi", ROOT);
+    unlink(p);
+    snprintf(p, sizeof p, "%s/GTAIV/GTAIV.exe", ROOT);
+    fake_exe(p, JKIV_SOI_IV, 1, 0, 8, 0);
+}
+
+/* I4: 1.0.8.0 GTA IV without an ASI loader: the extra patches cannot load, the panel says so */
+static void gtaiv_without_asi_loader(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].exe.recommended && a.m.g[0].loader_missing);
+    CHECK(!a.m.g[1].loader_missing);
+    /* r11 (review #7): FusionFix needs an ASI loader on every image: the FUSIONFIX screen says so */
+    CHECK(a.m.g[0].no_asi_loader && !a.m.g[1].no_asi_loader);
+    CHECK(strstr(JK_S_FF_NEED_LOADER, "ASI loader") != NULL);
+    /* (review #11) the setup screen says what the first start copies */
+    CHECK(strstr(JK_S_SETUP_BODY, "330 MB") != NULL);
+    jkiv_app_free(&a);
+    tmp_put(ROOT, "GTAIV/DINPUT8.dll", "ual\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(!a.m.g[0].loader_missing && !a.m.g[0].no_asi_loader);
+    jkiv_app_free(&a);
+    char p[600];
+    snprintf(p, sizeof p, "%s/GTAIV/DINPUT8.dll", ROOT);
+    unlink(p);
+}
+
+static int wall_n;
+static int s_wall(void *c, char *out, size_t cap) { (void)c; snprintf(out, cap, "2026-12-11_00%02d", ++wall_n); return 0; }
+
+static void ff_put(const char *rel, const char *text, char *list, size_t cap)
+{
+    char dir[400], sha[65];
+    snprintf(dir, sizeof dir, "%s/fusionfix/gtaiv", FILES);
+    tmp_put(dir, rel, text);
+    jk_sha256_hex(text, strlen(text), sha);
+    size_t n = strlen(list);
+    snprintf(list + n, cap - n, "%s %s\n", sha, rel);
+}
+
+/* I5: USE JKIV'S journals only files it changed and keeps the first backup; USE MINE puts the player's back */
+static void fusionfix_journal(void)
+{
+    char list[2048] = "", dir[400], buf[4096];
+    ff_put("plugins/GTAIV.EFLC.FusionFix.asi", "ff ours asi\n", list, sizeof list);
+    ff_put("plugins/GTAIV.EFLC.FusionFix.ini", "ff ini\n", list, sizeof list);
+    ff_put("update/x.dat", "ff data\n", list, sizeof list);
+    snprintf(dir, sizeof dir, "%s/fusionfix/gtaiv", FILES);
+    tmp_put(dir, "files.txt", list);
+    tmp_put(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.asi", "player ff asi\n");
+    tmp_put(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.ini", "ff ini\n");
+    JkivServices s = services();
+    s.wall_time = s_wall;
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].ff_shipped && a.m.g[0].ff == JKIV_FF_YOURS);
+    a.m.active = 0;
+    a.m.screen = JKS_FF; a.m.ff_focus = 0;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(a.m.g[0].ff == JKIV_FF_JKIV);
+    CHECK(tmp_get(SYS, "games/gtaiv/fusionfix.txt", buf, sizeof buf) > 0);
+    CHECK(strstr(buf, "put plugins/GTAIV.EFLC.FusionFix.asi\n") && strstr(buf, "put update/x.dat\n"));
+    CHECK(!strstr(buf, "put plugins/GTAIV.EFLC.FusionFix.ini"));
+    char first[128] = "";
+    const char *bl = strstr(buf, "backup ");
+    CHECK(bl != NULL);
+    if (bl) sscanf(bl, "backup %127s", first);
+    /* again: same journal, the first backup kept */
+    a.m.screen = JKS_FF; a.m.ff_focus = 0;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(tmp_get(SYS, "games/gtaiv/fusionfix.txt", buf, sizeof buf) > 0);
+    char again[160];
+    snprintf(again, sizeof again, "backup %s\n", first);
+    CHECK(first[0] && strstr(buf, again) && strstr(buf, "put plugins/GTAIV.EFLC.FusionFix.asi\n"));
+    /* USE MINE: the player's asi back, the equal ini stays, our data gone */
+    a.m.screen = JKS_FF; a.m.ff_focus = 1;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(tmp_get(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.asi", buf, sizeof buf) > 0 && !strcmp(buf, "player ff asi\n"));
+    CHECK(tmp_exists(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.ini"));
+    CHECK(!tmp_exists(ROOT, "GTAIV/update/x.dat"));
+    jkiv_app_free(&a);
+    char p[600];
+    snprintf(p, sizeof p, "%s/fusionfix", FILES); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/GTAIV/plugins", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/GTAIV/update", ROOT); tmp_rm_rf(p);
+}
+
+/* I6: the FusionFix cfg keys are set wherever the cfg is (any letter case, plugins/ or the game folder) */
+static void fusionfix_cfg_anywhere(void)
+{
+    static const char CFG[] = "[MAIN]\r\nGraphicsAPI = 1\r\nWindowed = 0\r\n\r\n[FRAMELIMIT]\r\nFpsLimitPreset = 7\r\n";
+    tmp_put(ROOT, "GTAIV/PLUGINS/gtaiv.eflc.fusionfix.cfg", CFG);
+    tmp_put(ROOT, "VC/GTAIV.EFLC.FusionFix.cfg", CFG);
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    a.m.g[0].fps60 = 1;
+    char why[300] = "", buf[4096];
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    static const char WANT[] = "[MAIN]\r\nGraphicsAPI = 0\r\nWindowed = 0\r\n\r\n[FRAMELIMIT]\r\nFpsLimitPreset = 2\r\n";
+    CHECK(tmp_get(ROOT, "GTAIV/PLUGINS/gtaiv.eflc.fusionfix.cfg", buf, sizeof buf) > 0 && !strcmp(buf, WANT));
+    CHECK(tmp_get(ROOT, "VC/GTAIV.EFLC.FusionFix.cfg", buf, sizeof buf) > 0 && !strcmp(buf, WANT));
+    jkiv_app_free(&a);
+    char p[600];
+    snprintf(p, sizeof p, "%s/GTAIV/PLUGINS", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/VC/GTAIV.EFLC.FusionFix.cfg", ROOT); unlink(p);
+}
+
+/* r11 (owner): warm caches ship in the PKG. At PLAY the shipped DXVK state cache goes in when the player's file is
+ * missing or smaller (a bigger player cache is never touched); the shipped RADV cache tree fills only missing files.
+ * No bench path is read. */
+static long long fsize(const char *dir, const char *rel)
+{
+    char p[700];
+    snprintf(p, sizeof p, "%s/%s", dir, rel);
+    return jk_fs_size(p);
+}
+
+static void warm_caches(void)
+{
+    char big[300], small[40];
+    memset(big, 'S', sizeof big - 1); big[sizeof big - 1] = 0;
+    memset(small, 's', sizeof small - 1); small[sizeof small - 1] = 0;
+    tmp_put(FILES, "cache/gtaiv/dxvk-native.dxvk-cache", big);
+    tmp_put(FILES, "cache/vc/dxvk-native.dxvk-cache", big);
+    tmp_put(FILES, "cache/radv/mesa_shader_cache/ab/one", "shipped one\n");
+    tmp_put(FILES, "cache/radv/mesa_shader_cache/cd/two", "shipped two\n");
+    tmp_put(FILES, "cache/radv/index", "shipped index\n");
+    char p[600];
+    snprintf(p, sizeof p, "%s/cache", SYS); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/dxvk-native.dxvk-cache", SYS); unlink(p);
+    tmp_put(SYS, "cache/radv/mesa_shader_cache/ab/one", "the player's own\n");
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    char why[300] = "", buf[512];
+    /* missing: copied in (GTA IV to cache/gtaiv, VC to the server's System/ fallback) */
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(fsize(SYS, "cache/gtaiv/dxvk-native.dxvk-cache") == (long long)strlen(big));
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    CHECK(fsize(SYS, "dxvk-native.dxvk-cache") == (long long)strlen(big));
+    /* radv: missing files copied, the player's file kept */
+    CHECK(tmp_get(SYS, "cache/radv/mesa_shader_cache/cd/two", buf, sizeof buf) > 0 && !strcmp(buf, "shipped two\n"));
+    CHECK(tmp_get(SYS, "cache/radv/index", buf, sizeof buf) > 0 && !strcmp(buf, "shipped index\n"));
+    CHECK(tmp_get(SYS, "cache/radv/mesa_shader_cache/ab/one", buf, sizeof buf) > 0 && !strcmp(buf, "the player's own\n"));
+    /* a smaller player cache is replaced; a bigger one is never touched */
+    tmp_put(SYS, "cache/gtaiv/dxvk-native.dxvk-cache", small);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(fsize(SYS, "cache/gtaiv/dxvk-native.dxvk-cache") == (long long)strlen(big));
+    char bigger[600];
+    memset(bigger, 'P', sizeof bigger - 1); bigger[sizeof bigger - 1] = 0;
+    tmp_put(SYS, "cache/gtaiv/dxvk-native.dxvk-cache", bigger);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(tmp_get(SYS, "cache/gtaiv/dxvk-native.dxvk-cache", buf, 2) > 0 && buf[0] == 'P');
+    CHECK(fsize(SYS, "cache/gtaiv/dxvk-native.dxvk-cache") == (long long)strlen(bigger));
+    jkiv_app_free(&a);
+    /* no bench path in the engine set */
+    snprintf(p, sizeof p, "%s/engines/std-38/engine.ini", FILES);
+    CHECK(!file_has(p, "/data/Jk") && !file_has(p, "cachefrom"));
+    snprintf(p, sizeof p, "%s/cache", FILES); tmp_rm_rf(p);
+}
+
+/* r12 (owner): your own saves. /data/JKIV/Import/<GTAIV|VC> is made at start; at PLAY every SGTA* file there goes
+ * to the folder that holds the game's newest save (GTA IV: the prefix AppData; VC with XLivelessAddon
+ * CustomSavePath: the game folder), a different file there is backed up first, the import copy is removed and the
+ * launcher says "Imported N saves". No save folder yet: the files wait and PLAY goes on. */
+static void save_import(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    char why[300] = "", p[700], buf[256];
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(tmp_exists(ROOT, "Import/GTAIV") && tmp_exists(ROOT, "Import/VC"));
+    char cmd[1200];                                    /* earlier tests left a save: start from none */
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/prefixes/gtaiv/drive_c/users/jkivhost/AppData' '%s/prefixes/vc/drive_c/users/jkivhost/AppData'", SYS, SYS);
+    CHECK(system(cmd) == 0);
+    /* nothing waiting: 0, PLAY as before */
+    CHECK(jkiv_app_import_saves(&a, JKIV_GTAIV) == 0);
+    /* GTA IV: no save yet -> the files wait */
+    tmp_put(ROOT, "Import/GTAIV/SGTA40001", "mine one\n");
+    tmp_put(ROOT, "Import/GTAIV/readme.txt", "not a save\n");
+    CHECK(jkiv_app_import_saves(&a, JKIV_GTAIV) == -2);
+    CHECK(tmp_exists(ROOT, "Import/GTAIV/SGTA40001"));
+    /* PLAY says once how to get a save folder, the next PLAY goes on */
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) != 0 && a.m.screen == JKS_MESSAGE && strstr(a.m.msg, "Save once in the game first"));
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && tmp_exists(ROOT, "Import/GTAIV/SGTA40001"));
+    CHECK(strstr(JK_S_IMPORT_FAIL, "backup") && !strstr(JK_S_IMPORT_FAIL, "nothing was overwritten"));
+    /* after a first save in the game: in, the older one backed up, the import copy gone */
+    const char *SD = "prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_0123456789abcdef";
+    snprintf(p, sizeof p, "%s/SGTA40001", SD);
+    tmp_put(SYS, p, "game save one\n");
+    tmp_put(ROOT, "Import/GTAIV/sub/sgta40002", "mine two\n");
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_import_saves(&a, JKIV_GTAIV) == 2);
+    CHECK(a.m.screen == JKS_MESSAGE && strstr(a.m.msg, "Imported 2 saves"));
+    CHECK(tmp_get(SYS, p, buf, sizeof buf) > 0 && !strcmp(buf, "mine one\n"));
+    snprintf(p, sizeof p, "%s/sgta40002", SD);
+    CHECK(tmp_get(SYS, p, buf, sizeof buf) > 0 && !strcmp(buf, "mine two\n"));
+    CHECK(!tmp_exists(ROOT, "Import/GTAIV/SGTA40001") && !tmp_exists(ROOT, "Import/GTAIV/sub/sgta40002"));
+    CHECK(tmp_exists(ROOT, "Import/GTAIV/readme.txt"));
+    CHECK(tmp_get(SYS, "backup/gtaiv/nostamp/saves/SGTA40001", buf, sizeof buf) > 0 && !strcmp(buf, "game save one\n"));
+    /* the same file again: nothing to back up, still counted, still removed */
+    tmp_put(ROOT, "Import/GTAIV/SGTA40001", "mine one\n");
+    CHECK(jkiv_app_import_saves(&a, JKIV_GTAIV) == 1 && !tmp_exists(ROOT, "Import/GTAIV/SGTA40001"));
+    CHECK(!tmp_exists(SYS, "backup/gtaiv/nostamp-2/saves/SGTA40001"));
+    /* VC: XLivelessAddon keeps saves in the game folder (CustomSavePath = "Profiles") */
+    snprintf(p, sizeof p, "%s/VC", ROOT);
+    tmp_put(p, "plugins/XLivelessAddon.ini", "[MAIN]\r\n\r\n\r\n; saves\r\nCustomSavePath = \"Profiles\"\r\nSkipIntro = 0\r\n");
+    tmp_put(p, "Profiles/A1B2C3D4/savegames/SGTA40003", "vc game save\n");
+    tmp_put(ROOT, "Import/VC/SGTA40001", "vc mine\n");
+    CHECK(jkiv_app_import_saves(&a, JKIV_VC) == 1);
+    CHECK(tmp_get(p, "Profiles/A1B2C3D4/savegames/SGTA40001", buf, sizeof buf) > 0 && !strcmp(buf, "vc mine\n"));
+    CHECK(!tmp_exists(SYS, "prefixes/vc/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/SGTA40001"));
+    /* PLAY imports first and stops on the message; the next PLAY starts */
+    tmp_put(ROOT, "Import/GTAIV/SGTA40004", "mine four\n");
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) != 0 && a.m.screen == JKS_MESSAGE && strstr(a.m.msg, "Imported 1 save"));
+    CHECK(strstr(a.m.msg, "Imported 1 saves") == NULL);
+    a.m.screen = JKS_HOME;
+    tmp_put(SYS, "prefixes/gtaiv/pw_fastwait", "1\n");                 /* left by r11: r12's PLAY takes it away */
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(!tmp_exists(SYS, "prefixes/gtaiv/pw_fastwait") && tmp_exists(SYS, "prefixes/gtaiv/pw_decommit_keep"));
+    snprintf(p, sizeof p, "%s/VC/plugins/XLivelessAddon.ini", ROOT);
+    unlink(p);
+    jkiv_app_free(&a);
+}
+
+/* RE-PATCH (owner, r12; code name repair): re-apply JKIV patches, fresh Wine setup (saves carried over),
+ * remove JKIV's changes from the game folder; every action behind a confirm */
+static void repair_section(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    char why[300] = "", p[600], buf[256], cmd2[700];
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    a.m.g[0].fps60 = 1;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);   /* installed */
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].installed == JKIV_INST_OK);
+    /* 1 repair: a damaged vcfast.asi and client are put back from the package */
+    snprintf(p, sizeof p, "%s/GTAIV", ROOT);
+    tmp_put(p, "vcfast.asi", "broken\n");
+    tmp_put(SYS, "prefixes/gtaiv/drive_c/windows/syswow64/d3d9.dll", "broken\n");
+    CHECK(jkiv_app_repair(&a, JKIV_GTAIV) == 2);
+    CHECK(strstr(a.m.msg, "vcfast.asi") && strstr(a.m.msg, "d3d9.dll"));
+    snprintf(p, sizeof p, "%s/GTAIV/vcfast.asi", ROOT);
+    CHECK(file_is(p, "vcfast iv stand-in\n"));
+    snprintf(p, sizeof p, "%s/prefixes/gtaiv/drive_c/windows/syswow64/d3d9.dll", SYS);
+    CHECK(file_is(p, "client 8b6ab5d1 stand-in\n"));
+    CHECK(jkiv_app_repair(&a, JKIV_GTAIV) == 0 && strstr(a.m.msg, "in place"));
+    /* 2 fresh Wine setup: a fresh seed, the saves carried over, the client placed again */
+    tmp_put(SYS, "prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_1/SGTA40001", "save\n");
+    tmp_put(SYS, "prefixes/gtaiv/junk.txt", "junk\n");
+    tmp_put(SYS, "prefixes/gtaiv.old-rebuild-older/drive_c/x.txt", "old\n");    /* an older FRESH SETUP: goes */
+    tmp_put(T, "outside/keep.txt", "outside\n");                               /* a link out of it is not followed */
+    snprintf(p, sizeof p, "%s/outside", T);
+    { char l[700]; snprintf(l, sizeof l, "%s/prefixes/gtaiv.old-rebuild-older/z:", SYS); CHECK(symlink(p, l) == 0); }
+    CHECK(jkiv_app_rebuild_prefix(&a, JKIV_GTAIV) == 0);
+    CHECK(!tmp_exists(SYS, "prefixes/gtaiv.old-rebuild-older") && tmp_exists(SYS, "prefixes/gtaiv.old-rebuild-nostamp/junk.txt"));
+    CHECK(tmp_exists(T, "outside/keep.txt"));
+    CHECK(tmp_get(SYS, "prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_1/SGTA40001", buf, sizeof buf) > 0
+          && !strcmp(buf, "save\n"));
+    CHECK(!tmp_exists(SYS, "prefixes/gtaiv/junk.txt"));
+    snprintf(p, sizeof p, "%s/prefixes/gtaiv/drive_c/windows/syswow64/d3d9.dll", SYS);
+    CHECK(file_is(p, "client 8b6ab5d1 stand-in\n"));
+    CHECK(strstr(a.m.msg, "saves") != NULL);
+    /* again: the previous aside is the older one now and goes, the newest stays */
+    CHECK(jkiv_app_rebuild_prefix(&a, JKIV_GTAIV) == 0);
+    CHECK(!tmp_exists(SYS, "prefixes/gtaiv.old-rebuild-nostamp/junk.txt") && tmp_exists(SYS, "prefixes/gtaiv.old-rebuild-nostamp.2"));
+    CHECK(tmp_get(SYS, "prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_1/SGTA40001", buf, sizeof buf) > 0
+          && !strcmp(buf, "save\n"));
+    /* no game: nothing moves */
+    a.m.g[1].exe.state = JKIV_EXE_NONE;
+    tmp_put(SYS, "prefixes/vc/stay.txt", "s\n");
+    CHECK(jkiv_app_rebuild_prefix(&a, JKIV_VC) != 0 && strstr(a.m.msg, "GAME FOLDER") && tmp_exists(SYS, "prefixes/vc/stay.txt"));
+    a.m.g[1].exe.state = JKIV_EXE_OK;
+    /* 3 remove JKIV's patches: the player's own vcfast.asi is back, JKIV's record is gone */
+    snprintf(p, sizeof p, "%s/games/gtaiv/install.txt", SYS);
+    unlink(p);                                         /* a clean start: the player's own asi, then JKIV's setup */
+    snprintf(p, sizeof p, "%s/GTAIV", ROOT);
+    tmp_put(p, "vcfast.asi", "the player's own asi\n");
+    tmp_put(p, "plugins/GTAIV.EFLC.FusionFix.cfg", "[MAIN]\r\nGraphicsAPI = 1\r\n[FRAMELIMIT]\r\nFpsLimitPreset = 7\r\n");
+    snprintf(cmd2, sizeof cmd2, "rm -rf '%s/backup/gtaiv/fusionfix-cfg'", SYS);
+    CHECK(system(cmd2) == 0);
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].installed != JKIV_INST_OK);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    snprintf(p, sizeof p, "%s/GTAIV/vcfast.asi", ROOT);
+    CHECK(file_is(p, "vcfast iv stand-in\n"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 1);
+    snprintf(p, sizeof p, "%s/GTAIV/vcfast.asi", ROOT);
+    CHECK(file_is(p, "the player's own asi\n"));
+    snprintf(p, sizeof p, "%s/GTAIV/plugins/GTAIV.EFLC.FusionFix.cfg", ROOT);   /* the player's FusionFix settings back */
+    CHECK(file_has(p, "FpsLimitPreset = 7") && file_has(p, "GraphicsAPI = 1"));
+    CHECK(!tmp_exists(SYS, "backup/gtaiv/fusionfix-cfg/plugins/GTAIV.EFLC.FusionFix.cfg"));
+    CHECK(!tmp_exists(SYS, "games/gtaiv/install.txt"));
+    CHECK(a.m.g[0].installed == JKIV_INST_NONE);
+    /* the owner's wording: RE-PATCH, never "REPAIR" on screen */
+    CHECK(!strcmp(JK_S_SET_REPAIR, "RE-PATCH") && !strcmp(JK_S_REP_HEAD, "RE-PATCH"));
+    CHECK(!strcmp(JK_S_REP_FILES, "RE-APPLY JKIV PATCHES") && !strcmp(JK_S_REP_REBUILD, "FRESH WINE SETUP"));
+    CHECK(!strcmp(JK_S_REP_REMOVE, "REMOVE JKIV PATCHES") && JKIV_REP_COUNT == 3);
+    CHECK(!strcmp(JK_S_REP_HINT_REBUILD, "New Wine setup for this game if it won't start or acts strange. Saves are kept."));
+    CHECK(strstr(a.m.msg, "REPAIR") == NULL && strstr(a.m.msg, "Repair") == NULL);
+    /* the screen: SETTINGS > RE-PATCH, every action asks first; circle says no */
+    a.m.screen = JKS_SETTINGS; a.m.set_focus = JKIV_SET_REPAIR;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(a.m.screen == JKS_REPAIR && a.m.repair_focus == 0 && a.m.repair_confirm == 0);
+    jkiv_app_press(&a, JK_PAD_DOWN);
+    CHECK(a.m.repair_focus == JKIV_REP_REBUILD);
+    tmp_put(SYS, "prefixes/gtaiv/keep.txt", "k\n");
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(a.m.repair_confirm == 1);
+    jkiv_app_press(&a, JK_PAD_CIRCLE);                 /* no: the prefix stays as it is */
+    CHECK(a.m.repair_confirm == 0 && a.m.screen == JKS_REPAIR && tmp_exists(SYS, "prefixes/gtaiv/keep.txt"));
+    jkiv_app_press(&a, JK_PAD_DOWN);
+    CHECK(a.m.repair_focus == JKIV_REP_REMOVE);
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    jkiv_app_press(&a, JK_PAD_CROSS);                  /* yes: nothing of JKIV's left in the folder */
+    CHECK(a.m.repair_confirm == 0 && a.m.screen == JKS_MESSAGE && strstr(a.m.msg, "no patches"));
+    a.m.screen = JKS_REPAIR;
+    jkiv_app_press(&a, JK_PAD_DOWN);
+    CHECK(a.m.repair_focus == JKIV_REP_FILES);         /* three rows: wraps to the top */
+    jkiv_app_free(&a);
+    /* put the fixture's GTA IV back as the later tests expect (installed again at their PLAY) */
+}
+
+/* r11 (owner): a full HELP of 8 pages; every page's text and folder tree fit above the footer and inside X1 */
+static void help_pages_fit(void)
+{
+    CHECK(jkiv_help_pages() == 8);
+    for (int p = 0; p < jkiv_help_pages(); p++) {
+        int bottom = 0, right = 0;
+        CHECK(jkiv_help_fit(p, &bottom, &right) == 0);
+        CHECK(bottom > 300 && bottom <= JK_H - 110);
+        CHECK(right <= 1800);
+    }
+    CHECK(jkiv_help_fit(8, NULL, NULL) < 0);
+    /* paging wraps over all 8 */
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    a.m.screen = JKS_HELP; a.m.help_page = 7;
+    jkiv_app_press(&a, JK_PAD_RIGHT);
+    CHECK(a.m.help_page == 0);
+    jkiv_app_press(&a, JK_PAD_LEFT);
+    CHECK(a.m.help_page == 7);
+    jkiv_app_free(&a);
+}
+
+/* fastwait: 0 in r12 (A2 off); one engine.ini line turns it on, a [game.<g>] line overrides [common] */
+static void fastwait_switch(void)
+{
+    JkivEngine e;
+    char set[400], why[300] = "";
+    static JkivCompose c;
+    snprintf(set, sizeof set, "%s/engines/std-38", FILES);
+    CHECK(jkiv_engine_load(set, &e, why, sizeof why) == 0);
+    JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0 && c.fastwait == 0);
+    JkivEngine off = e;
+    off.lines = calloc((size_t)e.n + 1, sizeof *off.lines);
+    memcpy(off.lines, e.lines, sizeof *e.lines * (size_t)e.n);
+    snprintf(off.lines[e.n].sec, 40, "common");
+    snprintf(off.lines[e.n].key, 24, "fastwait");
+    snprintf(off.lines[e.n].val, 320, "1");
+    off.n = e.n + 1;
+    CHECK(jkiv_compose(&off, &in, &c, why, sizeof why) == 0 && c.fastwait == 1);
+    snprintf(off.lines[e.n].val, 320, "0");
+    /* decommit_keep: 128 by default, 0 = off (the file goes), anything but a number 0..4096 is refused */
+    CHECK(c.decommit_keep == 128);
+    snprintf(off.lines[e.n].key, 24, "decommit_keep");
+    CHECK(jkiv_compose(&off, &in, &c, why, sizeof why) == 0 && c.decommit_keep == 0 && c.fastwait == 0);
+    snprintf(off.lines[e.n].val, 320, "12x");
+    CHECK(jkiv_compose(&off, &in, &c, why, sizeof why) != 0 && strstr(why, "decommit_keep"));
+    snprintf(off.lines[e.n].val, 320, "5000");
+    CHECK(jkiv_compose(&off, &in, &c, why, sizeof why) != 0);
+    CHECK(c.npenv <= 5);
+    /* the per-game key: [game.gtaiv] fastwait = 1 overrides [common] 0 for GTA IV only */
+    snprintf(off.lines[e.n].sec, 40, "game.gtaiv");
+    snprintf(off.lines[e.n].key, 24, "fastwait");
+    snprintf(off.lines[e.n].val, 320, "1");
+    CHECK(jkiv_compose(&off, &in, &c, why, sizeof why) == 0 && c.fastwait == 1);   /* in = gtaiv */
+    JkivComposeIn vin = in;
+    vin.game = "vc";
+    CHECK(jkiv_compose(&off, &vin, &c, why, sizeof why) == 0 && c.fastwait == 0 && c.decommit_keep == 128);
+    CHECK(jkiv_compose(&e, &vin, &c, why, sizeof why) == 0 && c.fastwait == 0 && c.decommit_keep == 128);
+    snprintf(off.lines[e.n].val, 320, "yes");                                     /* only 0 or 1 */
+    CHECK(jkiv_compose(&off, &in, &c, why, sizeof why) != 0 && strstr(why, "fastwait"));
+    free(off.lines);
+    jkiv_engine_free(&e);
+}
+
+/* r11 (owner): "Up to 60 FPS" is the default; settings from before (fps60=0 without fpsv=2) move to 60 once,
+ * a choice made after that is kept */
+static void fps60_default_and_migration(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    char p[600], buf[128];
+    snprintf(p, sizeof p, "%s/games/gtaiv/settings.ini", SYS);
+    unlink(p);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].fps60 == 1);                                  /* new install */
+    jkiv_app_free(&a);
+    tmp_put(SYS, "games/gtaiv/settings.ini", "fps60=0\nhud=1\n");  /* old default: migrated */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].fps60 == 1 && a.m.g[0].hud == 1);
+    CHECK(tmp_get(SYS, "games/gtaiv/settings.ini", buf, sizeof buf) > 0 && strstr(buf, "fps60=1") && strstr(buf, "fpsv=2"));
+    jkiv_app_free(&a);
+    tmp_put(SYS, "games/gtaiv/settings.ini", "fps60=0\nhud=0\nfpsv=2\n");  /* a later manual 30: kept */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].fps60 == 0);
+    jkiv_app_free(&a);
+    unlink(p);
+    CHECK(!strcmp(JK_S_FPS60, "Up to 60 FPS") && !strcmp(JK_S_FPS30, "30 FPS lock"));
+}
+
+/* r11: after a PLAY with logs on, the next start checks that the server wrote its log */
+static void server_log_self_check(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    char p[600];
+    snprintf(p, sizeof p, "%s/state/logcheck.txt", SYS);
+    tmp_put(SYS, "state/logcheck.txt", "gtaiv\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.server_log_missing == 1 && !jk_fs_exists(p));
+    jkiv_app_free(&a);
+    tmp_put(SYS, "state/logcheck.txt", "gtaiv\n");
+    tmp_put(LOGS, "gtaiv/dxn_server.txt", "---- dxvknative log opened\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.server_log_missing == 0 && !jk_fs_exists(p));
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/gtaiv/dxn_server.txt", LOGS);
+    unlink(p);
+}
+
+/* I7: no dev text for the player: ABOUT says the engine's plain name, E402 never shows the internal reason */
+static void player_text_plain(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(!strcmp(a.m.engine_name, "Standard (v38)") && a.m.ncomp == 0);
+    /* r11 (review #5): About and the support bundle name the build and the engine set / seed checksums */
+    char p[600], es[65], ss[65], want[200];
+    snprintf(p, sizeof p, "%s/engines/std-38/engine.ini", FILES);
+    CHECK(jk_fs_sha256(p, es, NULL) == 0);
+    snprintf(p, sizeof p, "%s/seed/index.txt", FILES);
+    CHECK(jk_fs_sha256(p, ss, NULL) == 0);
+    snprintf(want, sizeof want, "engine set %.8s, seed %.8s", es, ss);
+    CHECK(!strcmp(a.m.sums, want));
+    CHECK(strstr(a.m.build_line, "JKIV 1.00") && strstr(a.m.build_line, want));
+    a.eng_ok = 0;
+    snprintf(a.eng_why, sizeof a.eng_why, "internal reason xyzzy");
+    char why[300] = "";
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) < 0);
+    CHECK(!strcmp(a.m.msg_head, "E402") && !strstr(a.m.msg, "xyzzy"));
+    jkiv_app_free(&a);
+}
+
+static void goldens(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    static JkFrame f;
+    static uint8_t px[JK_W * JK_H * 4];
+    f = (JkFrame){ px, JK_W, JK_H, JK_W * 4 };
+    CHECK(jkiv_app_init(&a, &s, &f) == 0);
+    char dir[400], p[600];
+    snprintf(dir, sizeof dir, "%s/build/golden", JK_ROOT_DIR);
+    mkdir(dir, 0755);
+    struct { JkivScreen s; int active; const char *name; } shots[] = {
+        { JKS_HOME, 0, "home-gtaiv" }, { JKS_HOME, 1, "home-vc" }, { JKS_SETTINGS, 0, "settings" }, { JKS_LOGS, 0, "logs" },
+        { JKS_FF, 0, "fusionfix" }, { JKS_FOLDER, 1, "folder-vc" }, { JKS_ABOUT, 0, "about" }, { JKS_HELP, 0, "help" },
+        { JKS_FAILED, 1, "failed" }, { JKS_SETUP, 0, "setup" }, { JKS_MESSAGE, 0, "message" },
+    };
+    a.m.prog_done = 40; a.m.prog_total = 100;
+    snprintf(a.m.prog_what, sizeof a.m.prog_what, "GTA IV");
+    snprintf(a.m.msg_head, sizeof a.m.msg_head, "E210");
+    snprintf(a.m.msg, sizeof a.m.msg, "Vice City Nextgen is not complete yet: the ASI loader (xlive.dll) is missing in /data/JKIV/VC.");
+    a.m.msg_bad = 1;
+    a.m.failed_game = 1;
+    a.m.failure = "The game stopped before its first picture.";
+    for (size_t i = 0; i < sizeof shots / sizeof shots[0]; i++) {
+        a.m.screen = shots[i].s;
+        a.m.active = shots[i].active;
+        jkiv_draw(&f, &a.m);
+        snprintf(p, sizeof p, "%s/%s.png", dir, shots[i].name);
+        CHECK(jk_png_write(p, &f) == 0);
+    }
+    /* r12 art previews (owner picks a look): JK_ART_PREVIEW=<dir> writes home/settings per style */
+    const char *pv = getenv("JK_ART_PREVIEW");
+    if (pv && *pv) {
+        static const char *const SN[] = { "1-neon-rain", "2-sunset-coast" };
+        for (int st = 1; st <= 2; st++) {
+            jk_art_set_style(st);
+            static const struct { JkivScreen s; int active; const char *n; } V[] = {
+                { JKS_HOME, 0, "home-gtaiv" }, { JKS_HOME, 1, "home-vc" }, { JKS_SETTINGS, 0, "settings" } };
+            for (size_t k = 0; k < 3; k++) {
+                a.m.screen = V[k].s; a.m.active = V[k].active;
+                jkiv_draw(&f, &a.m);
+                snprintf(p, sizeof p, "%s/%s-%s.png", pv, SN[st - 1], V[k].n);
+                CHECK(jk_png_write(p, &f) == 0);
+            }
+        }
+        jk_art_set_style(1);
+        a.m.screen = JKS_REPAIR; a.m.repair_focus = 0; a.m.repair_confirm = 0;
+        jkiv_draw(&f, &a.m);
+        snprintf(p, sizeof p, "%s/repair.png", pv);
+        CHECK(jk_png_write(p, &f) == 0);
+        a.m.repair_focus = JKIV_REP_REBUILD; a.m.repair_confirm = 1;
+        jkiv_draw(&f, &a.m);
+        snprintf(p, sizeof p, "%s/repair-confirm.png", pv);
+        CHECK(jk_png_write(p, &f) == 0);
+        a.m.repair_confirm = 0;
+        a.m.screen = JKS_HELP;
+        for (int hp = 0; hp < jkiv_help_pages(); hp++) {
+            a.m.help_page = hp;
+            jkiv_draw(&f, &a.m);
+            snprintf(p, sizeof p, "%s/help-%d.png", pv, hp + 1);
+            CHECK(jk_png_write(p, &f) == 0);
+        }
+    }
+    jkiv_app_free(&a);
+}
+
+int main(void)
+{
+    make_package();
+    RUN(exe_versions);
+    RUN(compose_limits);
+    RUN(play_flow);
+    RUN(general_exe_drops_jkiv_vcfast);
+    RUN(gtaiv_without_asi_loader);
+    RUN(fusionfix_journal);
+    RUN(fusionfix_cfg_anywhere);
+    RUN(warm_caches);
+    RUN(player_text_plain);
+    RUN(server_log_self_check);
+    RUN(fps60_default_and_migration);
+    RUN(fastwait_switch);
+    RUN(help_pages_fit);
+    RUN(repair_section);
+    RUN(save_import);
+    RUN(missing_vc_requirements_block_play);
+    RUN(goldens);
+    tmp_rm_rf(T);
+    return jk_test_report("test_jkiv");
+}

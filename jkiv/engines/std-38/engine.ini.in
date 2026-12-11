@@ -1,0 +1,168 @@
+; JKIV engine set std-38 = the console's v38r2 (v37 + libvulkan r2 1f3693c2, vklift 0x4c9) + the 60 FPS entries; JKIV 1.00 lift mask 0x4cd (lead V261).
+; Source of every value: bench/arms/owner_setup.sh v32 chain, owner_v35.sh, owner_v37.sh (V36_ENV/V36_CENV),
+; owner_fps60.sh, owner_v38r2.sh, bench/vcne260.profile, vcgtaiv60.profile (main checkout, 2026-12-10).
+; make_engine_set.py fills the SHA placeholders and writes engine.ini; the launcher only concatenates sections.
+[set]
+id = std-38
+name = Standard (v38)
+abi = jkiv-engine-1
+server_env_sep = ,
+
+[cap]
+fps30 = 1
+fps60 = 1
+fps_hud = 1
+logs = 1
+
+[component]
+client = d3d9.dll @SHA:d3d9.dll@
+vcfast.vc = vcfast-vc.asi @SHA:vcfast-vc.asi@
+vcfast.iv = vcfast-iv.asi @SHA:vcfast-iv.asi@
+conf30 = dxvk30.conf @SHA:dxvk30.conf@
+conf60 = dxvk60.conf @SHA:dxvk60.conf@
+profile.gtaiv = profile.gtaiv.base @SHA:profile.gtaiv.base@
+profile.vc = profile.vc.base @SHA:profile.vc.base@
+
+; the components (source notes only, not shown to the player)
+; server = clean prod 040b55db, dev hooks compiled out (sce_module/dxvknative.prx)
+; client = d3d9 clean prod 0271c3ce
+; vcfast.vc = vcfast prod f2f7da82
+; vcfast.iv = vcfast prod 63e1d502 (1.0.8.0 GTA IV image)
+; vulkan = vk-lift r2 1f3693c2, mask 0x4cd (V261)
+; runtime = jkiv-wine-3 v2 (ntdll 015d7de9, wineserver 44798018; pinned in make_pkg.sh)
+
+[common]
+penv = PW_NATIVE_ALERT_UMTX=1
+penv = PW_SYNC_SPIN_US=0
+penv = DXVK_CONFIG_FILE=@SYS@/engine/dxvk.conf
+flags = diet scfast dskip
+# A2 fast waits: OFF in r12 (lead: lost wakes in A2, auto-reset Set+Reset race and PulseEvent -> a start can hang).
+# 0 = the launcher removes <prefix>/pw_fastwait (pre-A2 behaviour). A fixed A2.1 goes on only after a console
+# start-loop test. A [game.<g>] fastwait line overrides this one for that game.
+fastwait = 0
+# decommit keep (jkiv-wine-3, owner r12: 128 MiB). 0 = off. A file switch, not a profile line (GTA IV has 5)
+decommit_keep = 128
+env = DXVK_PS4_NATIVE=menu
+env = DXVK_PS4_NATIVE_DEFAULT=1
+env = DXVK_PS4_NATIVE_ENC_WORKER=1
+env = DXVK_PS4_NATIVE_FX_WORKER=1
+env = DXVK_PS4_NATIVE_PRESENT_ASYNC=1
+env = DXVK_PS4_NATIVE_ENC_SPLIT=2
+env = DXVK_PS4_NATIVE_FX_DEDUPE=1
+env = DXVK_PS4_NATIVE_FX_BATCH=1
+env = DXVK_PS4_NATIVE_PIN_STAMP=1
+env = DXVK_PS4_NATIVE_FX_LITE=1
+env = DXVK_PS4_NATIVE_FX_BRACKET_LITE=1
+env = DXVK_PS4_NATIVE_WAIT_SLEEP_US=4000
+env = DXVK_PS4_NATIVE_BUFDROP=1
+env = DXVK_PS4_NATIVE_DEADLATCH=1
+env = DXVK_PS4_NATIVE_BUFVA=1
+env = DXVK_PS4_NATIVE_RING_MIB=8
+env = DXVK_PS4_NATIVE_PRESENT_BYPASS=1
+env = DXVK_PS4_NATIVE_VP_SHADOW=1
+env = DXVK_PS4_NATIVE_DEDUPE=1
+env = DXVK_PS4_RACE_LOCK=0
+senv = DXVK_PS4_MAIN_SLICES=3
+senv = DXVK_PS4_CONST_RING=1
+senv = DXVK_PS4_SET_CACHE=2
+senv = DXVK_PS4_MAIN_SLICES_SELF=1
+senv = DXVK_PS4_STATE_CACHE=1
+senv = DXVK_PS4_TEX_ASYNC=1
+senv = DXVK_PS4_MAIN_SLICES_SEGS=4
+senv = DXVK_PS4_FORK_PREWARM=5
+senv = DXVK_PS4_PACE=60v/999/4/1/4/60000
+vklift = 0x4cd
+radv = MESA_LOG_LEVEL=error
+radv = ORBIS_DUMP_HUNG=0
+radv = ORBIS_ARENA_MIB=256
+radv = ORBIS_ARENA_EXT_MIB=1792
+# libvulkan.prx keeps its own environ: the title's MESA_SHADER_CACHE_DIR stays in ntdll's. The driver reads
+# it only from radvg.env, so the warm RADV cache (jkiv-files/cache/radv -> System/cache/radv) is named here.
+radv = MESA_SHADER_CACHE_DIR=@SYS@/cache/radv
+winedebug = -all
+
+; profile lines: 3 common + 1 per game + the HUD line = 5
+[game.gtaiv]
+penv = DXVK_PS4_STATE_CACHE_DIR=@CACHE@
+cacheto = @CACHE@
+
+; VC: no STATE_CACHE_DIR line, the server's fallback is /data/JKIV/System/
+[game.vc]
+cacheto = @SYS@
+
+; the extra patches (vcfast), only on the recommended 1.0.8.0 image
+[tier.gtaiv]
+env = VCFAST_DEDUP=4
+env = VCFAST_D3D=3
+env = VCFAST_NOCLIP=2
+env = VCFAST_INPUTCACHE=3
+env = VCFAST_POOLS=W1,W2
+env = VCFAST_POOL_N=5
+env = VCFAST_COMMITSPLIT=1
+env = VCFAST_TEXFREE=1
+env = VCFAST_NOCACHE=1
+env = VCFAST_CORONAFIX=1
+env = VCFAST_REFLSKIP=4
+env = VCFAST_FASTSYNC=1
+env = VCFAST_FRAMEGRID=33333
+env = VCFAST_FINSPLIT=2
+env = VCFAST_POPCAP=on:1024
+
+[tier.vc]
+env = VCFAST_DEDUP=4
+env = VCFAST_D3D=3
+env = VCFAST_NOCLIP=2
+env = VCFAST_INPUTCACHE=3
+env = VCFAST_POOLS=W1,W2
+env = VCFAST_POOL_N=5
+env = VCFAST_COMMITSPLIT=1
+env = VCFAST_TEXFREE=1
+env = VCFAST_NOCACHE=1
+env = VCFAST_CORONAFIX=1
+env = VCFAST_REFLSKIP=4
+env = VCFAST_FASTSYNC=1
+env = VCFAST_FRAMEGRID=33333
+env = VCFAST_FINSPLIT=2
+env = VCFAST_POPCAP=on:1024
+env = VCFAST_PASSCULL=2
+env = VCFAST_VEGSORT=2
+env = VCFAST_X12GRASS=nodes
+env = VCFAST_VEGLOD=all
+env = VCFAST_GRASSFADE=r15w6
+env = VCFAST_GRASSOFF=1
+env = VCFAST_CASC3CACHE=2
+env = VCFAST_SHADOWLOD=0.4
+env = VCFAST_REFLHALF=1
+env = VCFAST_PASSGOV=3500
+env = VCFAST_SHADOW_SMALL=0.03125
+
+[fps30]
+conf = conf30
+
+; the 60 entry is a real uncapped 60 (owner 2026-12-10 23:55): zero holding limiters.
+; pacer2 observe-only (60o never holds) replaces the 30 PACE token inside SERVER_ENV, so it is the only PACE value
+; (as a profile line it would be the 6th with SHOW FPS); maxFrameRate 60 (conf60) is the cap, no vcfast frame grid,
+; FusionFix FpsLimitPreset = 2 (Off) at PLAY, RACE_LOCK=0 from [common].
+[fps60]
+conf = conf60
+senv = DXVK_PS4_PACE=60o
+unset = VCFAST_FRAMEGRID
+
+[hud.on]
+penv = DXVK_PS4_FPS_HUD=fps
+
+[logs.off]
+env = DXVK_LOG_LEVEL=none
+
+[logs.on]
+env = DXVK_LOG_LEVEL=info
+env = DXVK_LOG_PATH=@LOGSW@
+env = VCFAST_LOG=@LOGSW@\vcfast.log
+senv = DXVK_PS4_LOGS=1
+# the server opens dxn_server.txt only with a log folder (the clean server reads DXVK_PS4_LOG_DIR). No room in
+# SERVER_ENV (278 > 259): a profile line, which reaches the server. GTA IV + HUD + logs = 6 lines: the composer
+# drops the HUD line then (hudyield).
+penv = DXVK_PS4_LOG_DIR=@LOGS@
+hudyield = DXVK_PS4_FPS_HUD
+radv = MESA_LOG_FILE=@LOGS@/radv.log
+winedebug = err+all,+loaddll,+process

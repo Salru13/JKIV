@@ -1,0 +1,34 @@
+JKIV for PS4
+
+Our own code
+------------
+The code in this repository (the JKIV launcher in jkiv/launcher/, the title
+build and packaging scripts in jkiv/title/, the engine settings in
+jkiv/engines/, the Wine runtime patches and tests in runtime/jkiv-wine/, and
+the prod build scripts in engine/ and tools/jkiv_rt/) is Copyright (c) 2026
+XxXJoker13XxX and contributors, and licensed under the GNU Lesser General
+Public License, version 2.1 or (at your option) any later version. See
+LICENSES/LGPL-2.1.txt.
+
+Native DXVK
+-----------
+The native renderer (sce_module/dxvknative.prx) and its client
+(jkiv-files/engines/std-38/d3d9.dll) ship in the package only.
+Our changes to DXVK: Copyright (c) 2026 XxXJoker13XxX. Free to use, copy,
+change and redistribute, if every release names the author with the line
+"Native DXVK by XxXJoker13XxX". Full terms: LICENSES/JKIV-Native-DXVK.txt.
+The DXVK base stays zlib/libpng (LICENSES/DXVK-zlib.txt).
+
+Not in this repository
+----------------------
+No game files and no Rockstar files. No FusionFix, VCANGE or Vice City
+Nextgen files: they are the player's own mods under their own licences
+(JKIV ships FusionFix 4.0.5 in the package with its own licence).
+
+Name
+----
+The JKIV name and icon are not covered by the code licence. Forks are
+welcome under the LGPL, but must use their own name and must not present
+themselves as official JKIV builds.
+
+Licences of everything the package ships are in jkiv/title/licenses/.

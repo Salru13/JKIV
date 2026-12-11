@@ -1,0 +1,10 @@
+*.pkg
+*.prx
+*.self
+*.sprx
+*.so
+*.dll
+*.asi
+*.exe
+__pycache__/
+*.pyc

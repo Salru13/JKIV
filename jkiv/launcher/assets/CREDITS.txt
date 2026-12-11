@@ -1,0 +1,15 @@
+# JKIV
+XxXJoker13XxX	JKIV: launcher, console port, native DXVK server, vcfast patches
+
+# Wine runtime, DXVK and Mesa
+The Wine project	Wine (LGPL-2.1-or-later)
+Philip Rebohle and contributors	DXVK (zlib)
+The Mesa project	RADV Vulkan driver (MIT)
+
+# Shipped third-party mod
+ThirteenAG and contributors	FusionFix 4.0.5 (GPL-3.0; licence, source link and file list in licenses/FusionFix-*.txt)
+
+# Games and mods (not in this package: bring your own)
+Rockstar Games	Grand Theft Auto IV
+VC Nextgen and VCANGE teams	Vice City Nextgen, VCANGE
+ThirteenAG and contributors	Ultimate ASI Loader

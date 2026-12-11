@@ -1,0 +1,209 @@
+# JKIV 1.00 prodcheck allowlist (tools/jkiv_prodcheck.py --allow), drafted by draft_prodcheck_allow.py
+tree win/* Wine runtime (third party, LGPL; build paths scrubbed)
+tree jkiv-files/seed/* Wine prefix seed: Wine's own files and registry
+tree jkiv-files/fusionfix/* FusionFix (third party, GPL-3.0; owner: shipped in the PKG)
+tree licenses/FusionFix-*.txt FusionFix licence and source note
+tree sce_module/crypt32.prx runtime module (third party)
+tree sce_module/dwrite.prx runtime module (third party)
+tree sce_module/libSceFios2.prx runtime module (third party)
+tree sce_module/libc.prx runtime module (third party)
+tree sce_module/libfreetype.prx runtime module (third party)
+tree sce_module/ntdll.prx runtime module (third party)
+tree sce_module/opengl32.prx runtime module (third party)
+tree sce_module/win32u.prx runtime module (third party)
+tree sce_module/wineps5.prx runtime module (third party)
+tree sce_module/wineserver.prx runtime module (third party)
+tree sce_module/winevulkan.prx runtime module (third party)
+tree sce_module/wow64native.prx runtime module (third party)
+tree sce_module/wowprospero.prx runtime module (third party)
+tree sce_module/ws2_32.prx runtime module (third party)
+tree sce_module/xinput1_3.prx runtime module (third party)
+# reviewed public matches (secret rules): Wine/ReactOS credits, .NET public key tokens, X.509 OIDs and version numbers, symbol names, SSDP multicast, the public CI path, the scrubbed neutral build path
+okmatch /home/jkivbd
+okmatch /home/jkivbdx
+okmatch /home/runner
+okmatch 2.5.29.1
+okmatch 2.5.29.10
+okmatch 2.5.29.14
+okmatch 2.5.29.15
+okmatch 2.5.29.16
+okmatch 2.5.29.17
+okmatch 2.5.29.18
+okmatch 2.5.29.19
+okmatch 2.5.29.2
+okmatch 2.5.29.20
+okmatch 2.5.29.21
+okmatch 2.5.29.27
+okmatch 2.5.29.28
+okmatch 2.5.29.30
+okmatch 2.5.29.31
+okmatch 2.5.29.32
+okmatch 2.5.29.33
+okmatch 2.5.29.35
+okmatch 2.5.29.36
+okmatch 2.5.29.37
+okmatch 2.5.29.4
+okmatch 2.5.29.46
+okmatch 2.5.29.5
+okmatch 2.5.29.7
+okmatch 2.5.29.8
+okmatch 2.5.4.10
+okmatch 2.5.4.11
+okmatch 2.5.4.12
+okmatch 2.5.4.13
+okmatch 2.5.4.17
+okmatch 2.5.4.18
+okmatch 2.5.4.20
+okmatch 2.5.4.24
+okmatch 2.5.4.3
+okmatch 2.5.4.35
+okmatch 2.5.4.4
+okmatch 2.5.4.41
+okmatch 2.5.4.42
+okmatch 2.5.4.43
+okmatch 2.5.4.44
+okmatch 2.5.4.46
+okmatch 2.5.4.5
+okmatch 2.5.4.6
+okmatch 2.5.4.7
+okmatch 2.5.4.8
+okmatch 2.5.4.9
+okmatch 239.255.255.250
+okmatch 3.0.0.0
+okmatch 4.0.0.0
+okmatch 4.1.0.0
+okmatch 40.41.41.2
+okmatch 5.1.0.0
+okmatch 6.0.0.0
+okmatch 7.0.0.0
+okmatch 72.1.0.3
+okmatch 9.1.7.1
+okmatch 9.1.7.2
+okmatch 9.1.7.3
+okmatch 9.1.7.5
+okmatch 9.1.9.3
+okmatch 9.1.9.4
+okmatch 9.5.132.0
+okmatch 9.6.168.0
+okmatch 9.7.239.0
+okmatch C:\\users\\Public
+okmatch C:\\users\\prospero
+okmatch OneDrive
+okmatch Secret=%08Ix,
+okmatch Token="1fc8b3b9a1e18e3b
+okmatch Token="31bf3856ad364e35
+okmatch Token="6595b64144ccf1df
+okmatch Token="6bd6b9abf345378f
+okmatch _BaseMemAllocator_GetBuffer@20.cold
+okmatch _FilterGraph2_SetDefaultSyncSource@4.cold
+okmatch _Internal_EnumUILanguages@16.part
+okmatch _LdrUnloadDll@4.part
+okmatch _PathCreateFromUrlW@16.cold
+okmatch _RegCreateKeyExA@36.part
+okmatch _RegCreateKeyExW@36.part
+okmatch _RegReplaceKeyW@16.part
+okmatch _RtlDelete@4.cold
+okmatch _RtlDeleteNoSplay@8.cold
+okmatch _RtlNtStatusToDosErrorNoTeb@4.part
+okmatch _RtlRunOnceBeginInitialize@12.part
+okmatch _SHRegGetUSValueA@32.part
+okmatch _SHRegGetUSValueW@32.part
+okmatch _WaitForMultipleObjectsEx@20.part
+okmatch brianp@reactos.org
+okmatch iolNlpl@ioo.mmm
+okmatch onedrive
+okmatch token=0x%08x
+okmatch token=0x%08x.
+okmatch user@domain.com
+# reviewed public matches in the unmodified FusionFix 4.0.5 binary: SMAA author credits, X.509 OIDs, HTTP header names, .NET key token
+okmatch 2.5.4.45
+okmatch 2.5.4.65
+okmatch 2.5.4.72
+okmatch bmasia@unizar.es
+okmatch diegog@unizar.es
+okmatch fernandn@microsoft.com
+okmatch ftp@example.com
+okmatch gameworks@nvidia.com
+okmatch jorge@iryoku.com
+okmatch joseignacioechevarria@gmail.com
+okmatch Authorization: %.*s4-HMAC-SHA256
+okmatch Authorization: Bearer
+okmatch Authorization: Digest
+okmatch Authorization: Negotiate
+okmatch Token='6595b64144ccf1df
+okin 7a0066c8cada4ad6444b19c85995da7e94a716878f4c9e32bf0b39be9efb72cf pw_diagnostics_open
+okin 7a0066c8cada4ad6444b19c85995da7e94a716878f4c9e32bf0b39be9efb72cf pw_diagnostics_log
+okin 7a0066c8cada4ad6444b19c85995da7e94a716878f4c9e32bf0b39be9efb72cf pw_diagnostics_tick
+okin 7a0066c8cada4ad6444b19c85995da7e94a716878f4c9e32bf0b39be9efb72cf pw_diagnostics_close
+okin 7a0066c8cada4ad6444b19c85995da7e94a716878f4c9e32bf0b39be9efb72cf pw_diagnostics_resume
+okin 7a0066c8cada4ad6444b19c85995da7e94a716878f4c9e32bf0b39be9efb72cf pw_diagnostics_status
+okin 7a0066c8cada4ad6444b19c85995da7e94a716878f4c9e32bf0b39be9efb72cf pw_diagnostics_emergency
+okin edfd22a50fbb39d1152b92ecb8cb88c0e2aa950901e02b1296ad15327d680181 orbis-drm: GTA_IMG_OWNER_TEMPLATE set_va=0x%lx binding=%u element=%u type=%u offset=0x%x imageView=%p image=%p plane=%u view_fmt=%u image_fmt=%u view_base_mip=%u view_extent=%ux%ux%u image_extent=%ux%ux%u samples=%u bind_va=0x%lx level0_offset_256B=0x%lx view_level_offset_256B=0x%lx desc_base=0x%lx words=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x
+okin edfd22a50fbb39d1152b92ecb8cb88c0e2aa950901e02b1296ad15327d680181 VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_MOTION_BLUR_FEATURES_NV
+okin edfd22a50fbb39d1152b92ecb8cb88c0e2aa950901e02b1296ad15327d680181 OWNER_VMID
+okin edfd22a50fbb39d1152b92ecb8cb88c0e2aa950901e02b1296ad15327d680181 VK_NV_ray_tracing_motion_blur
+okin 0271c3ce96804d44b99b036466c3a01453b1cd96fef0a29063556438a4664763 dxn_arm.txt
+okin 0271c3ce96804d44b99b036466c3a01453b1cd96fef0a29063556438a4664763 JKIV_DXN_ARM oneshot file not deletable path=
+okin 0271c3ce96804d44b99b036466c3a01453b1cd96fef0a29063556438a4664763 JKIV_DXN_ARM
+okin d2ee9f91447a7181c8572ed1f98bc7082b20f2a39bf4c2d6a6f2d4e5d423724c cachefrom = /data/JkGIV/vcne-iv
+okin d2ee9f91447a7181c8572ed1f98bc7082b20f2a39bf4c2d6a6f2d4e5d423724c cachefrom = /data/JkVice/engine
+sha256 92929dd206184b8ae4948e18a2a57014c7d8d779adefa1752555ec3a446b3db7 jkiv-files/engines/std-38/profile.gtaiv.base: launcher template, winedebug is filled in at PLAY (-all with logs off)
+sha256 92929dd206184b8ae4948e18a2a57014c7d8d779adefa1752555ec3a446b3db7 jkiv-files/engines/std-38/profile.vc.base: launcher template, winedebug is filled in at PLAY (-all with logs off)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_DBLCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 gbc refused: VCFAST_DBLCENSUS=%s (1; nothing patched)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 gbc refused: needs VCFAST_MLCENSUS=1 active (windows, phase scan; nothing patched)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_CAMLOG
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 cl refused: VCFAST_CAMLOG=%s (1; nothing done)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 tp refused: needs VCFAST_WAITPROF=1 and the frame kick
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_REPLAYCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 rc refused: needs VCFAST_WAITPROF=1 (frame count)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_X12DIAG
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 mp refused: needs VCFAST_WAITPROF=1 and the 1.0.8.0 frame kick
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_INPUTCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_STREAMCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 st refused: needs VCFAST_WAITPROF=1
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_WAITPROF
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_READCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_FEELLOG
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_WCCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 wc refused: needs VCFAST_STREAMCENSUS=1 (and VCFAST_WAITPROF=1)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_MEMCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_MLCENSUS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 mlc refused: VCFAST_MLCENSUS=%s (1; nothing patched)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_MLCENSUS_TEST
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 mlc refused: needs VCFAST_WAITPROF=1 (frame count; nothing patched)
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_MLCENSUS_VIEW
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_MLCENSUS_SETTLE_MS
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_MLCENSUS_FRAMES
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 VCFAST_BENCH
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 tc refused: needs VCFAST_WAITPROF=1 and the frame kick
+okin 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911 sd trace = VCFAST_FEELLOG (feel log %s)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_DBLCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef gbc refused: VCFAST_DBLCENSUS=%s (1; nothing patched)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef gbc refused: needs VCFAST_MLCENSUS=1 active (windows, phase scan; nothing patched)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_CAMLOG
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef cl refused: VCFAST_CAMLOG=%s (1; nothing done)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef tp refused: needs VCFAST_WAITPROF=1 and the frame kick
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_REPLAYCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef rc refused: needs VCFAST_WAITPROF=1 (frame count)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_X12DIAG
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef mp refused: needs VCFAST_WAITPROF=1 and the 1.0.8.0 frame kick
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_INPUTCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_STREAMCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef st refused: needs VCFAST_WAITPROF=1
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_WAITPROF
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_READCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_FEELLOG
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_WCCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef wc refused: needs VCFAST_STREAMCENSUS=1 (and VCFAST_WAITPROF=1)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_MEMCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_MLCENSUS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef mlc refused: VCFAST_MLCENSUS=%s (1; nothing patched)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_MLCENSUS_TEST
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef mlc refused: needs VCFAST_WAITPROF=1 (frame count; nothing patched)
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_MLCENSUS_VIEW
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_MLCENSUS_SETTLE_MS
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_MLCENSUS_FRAMES
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef VCFAST_BENCH
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef tc refused: needs VCFAST_WAITPROF=1 and the frame kick
+okin f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef sd trace = VCFAST_FEELLOG (feel log %s)

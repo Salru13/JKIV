@@ -1,0 +1,150 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* Copyright 2026 XxXJoker13XxX and contributors */
+#define _POSIX_C_SOURCE 200809L
+#include "jkiv_game.h"
+#include "jkiv_engine.h"
+#include "jk_fs.h"
+#include "jk_sha256.h"
+
+#include <dirent.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+#define EXE_MAX (96u * 1024 * 1024)
+
+static uint32_t rd32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint16_t rd16(const unsigned char *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+void jkiv_exe_parse(const unsigned char *d, size_t len, JkivExe *o)
+{
+    memset(o, 0, sizeof *o);
+    o->state = JKIV_EXE_BAD;
+    snprintf(o->label, sizeof o->label, "Unsupported game file");
+    if (!d || len < 0x200 || d[0] != 'M' || d[1] != 'Z') return;
+    uint32_t pe = rd32(d + 0x3c);
+    if (pe > len - 0x100 || memcmp(d + pe, "PE\0\0", 4) != 0) return;
+    const unsigned char *opt = d + pe + 24;
+    uint16_t magic = rd16(opt);
+    if (magic != 0x10b) return;                 /* GTA IV is a 32-bit exe */
+    o->soi = rd32(opt + 56);
+    /* VS_FIXEDFILEINFO: signature 0xFEEF04BD, struct version, FileVersionMS, FileVersionLS */
+    static const unsigned char sig[4] = { 0xBD, 0x04, 0xEF, 0xFE };
+    for (size_t i = 0; i + 16 <= len; i += 4) {
+        if (!memcmp(d + i, sig, 4)) {
+            uint32_t ms = rd32(d + i + 8), ls = rd32(d + i + 12);
+            o->v[0] = ms >> 16; o->v[1] = ms & 0xffff; o->v[2] = ls >> 16; o->v[3] = ls & 0xffff;
+            o->has_version = 1;
+            break;
+        }
+    }
+    jk_sha256_hex(d, len, o->sha);
+    o->state = JKIV_EXE_OK;
+    int v1080 = o->has_version && o->v[0] == 1 && o->v[1] == 0 && o->v[2] == 8 && o->v[3] == 0;
+    if (v1080 && o->soi == JKIV_SOI_IV) { o->recommended = 1; o->variant = "iv"; }
+    if (v1080 && o->soi == JKIV_SOI_VC) { o->recommended = 1; o->variant = "vc"; }
+    if (o->has_version && o->v[0] == 1 && o->v[1] == 2) o->complete_edition = 1;
+    if (!o->has_version)
+        snprintf(o->label, sizeof o->label, "Unknown version");
+    else if (o->complete_edition)
+        snprintf(o->label, sizeof o->label, "Complete Edition %u.%u.%u.%u", o->v[0], o->v[1], o->v[2], o->v[3]);
+    else
+        snprintf(o->label, sizeof o->label, "%u.%u.%u.%u", o->v[0], o->v[1], o->v[2], o->v[3]);
+}
+
+/* <dir>/<name> in any letter case: 0 found (out), -1 none */
+static int find_ci(const char *dir, const char *name, char *out, size_t cap)
+{
+    DIR *dp = opendir(dir);
+    if (!dp) return -1;
+    struct dirent *e;
+    int rc = -1;
+    while ((e = readdir(dp))) {
+        if (!strcasecmp(e->d_name, name) && jk_fs_join(out, cap, dir, e->d_name) == 0) { rc = 0; break; }
+    }
+    closedir(dp);
+    return rc;
+}
+
+int jkiv_exe_inspect(const char *game_dir, JkivExe *out)
+{
+    if (!game_dir || !out) return -1;
+    memset(out, 0, sizeof *out);
+    char exe[1024];
+    if (find_ci(game_dir, "GTAIV.exe", exe, sizeof exe) != 0 || jk_fs_is_dir(exe)) {
+        out->state = JKIV_EXE_NONE;
+        snprintf(out->label, sizeof out->label, "No GTAIV.exe");
+        return 0;
+    }
+    size_t len = 0;
+    unsigned char *d = (unsigned char *)jk_fs_read(exe, EXE_MAX, &len);
+    if (!d) {
+        out->state = JKIV_EXE_BAD;
+        snprintf(out->label, sizeof out->label, "Unsupported game file");
+        return 0;
+    }
+    jkiv_exe_parse(d, len, out);
+    free(d);
+    return 0;
+}
+
+int jkiv_find_dir(const char *root, const char *leaf, char *out, size_t cap, char *other, size_t ocap)
+{
+    if (other && ocap) other[0] = 0;
+    if (jk_fs_join(out, cap, root, leaf) != 0) return 0;
+    DIR *dp = opendir(root);
+    if (!dp) return 0;
+    struct dirent *e;
+    int n = 0;
+    char first[1024] = "", second[1024] = "";
+    while ((e = readdir(dp))) {
+        if (strcasecmp(e->d_name, leaf)) continue;
+        char p[1024];
+        if (jk_fs_join(p, sizeof p, root, e->d_name) != 0 || !jk_fs_is_dir(p)) continue;
+        if (n == 0) jkiv_cpy(first, sizeof first, p);
+        else if (n == 1) jkiv_cpy(second, sizeof second, p);
+        n++;
+    }
+    closedir(dp);
+    if (n == 0) return 0;
+    /* the exact spelling first, so the result never depends on directory order */
+    if (n >= 2) {
+        char exact[1024];
+        if (jk_fs_join(exact, sizeof exact, root, leaf) == 0 && !strcmp(second, exact)) {
+            char t[1024];
+            jkiv_cpy(t, sizeof t, first); jkiv_cpy(first, sizeof first, second); jkiv_cpy(second, sizeof second, t);
+        }
+    }
+    jkiv_cpy(out, cap, first);
+    if (n >= 2) {
+        if (other && ocap) jkiv_cpy(other, ocap, second);
+        return -1;
+    }
+    return 1;
+}
+
+int jkiv_vc_requirements(const char *game_dir, const JkivExe *exe)
+{
+    int miss = 0;
+    char p[1024];
+    if (!game_dir || !jk_fs_is_dir(game_dir)) return JKIV_REQ_FOLDER | JKIV_REQ_EXE | JKIV_REQ_LOADER | JKIV_REQ_UPDATE;
+    if (!exe || exe->state != JKIV_EXE_OK || !exe->variant || strcmp(exe->variant, "vc")) miss |= JKIV_REQ_EXE;
+    if (find_ci(game_dir, "xlive.dll", p, sizeof p) != 0) miss |= JKIV_REQ_LOADER;
+    if (find_ci(game_dir, "update", p, sizeof p) != 0 || !jk_fs_is_dir(p)) miss |= JKIV_REQ_UPDATE;
+    return miss;
+}
+
+int jkiv_win_path(const char *u, char *out, size_t cap)
+{
+    if (!u || u[0] != '/' || !out || cap < 4) return -1;
+    size_t n = 0;
+    out[n++] = 'Z'; out[n++] = ':';
+    for (const char *c = u; *c; c++) {
+        if (n + 2 >= cap) return -1;
+        out[n++] = *c == '/' ? '\\' : *c;
+    }
+    out[n] = 0;
+    return 0;
+}

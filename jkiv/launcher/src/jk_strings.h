@@ -1,0 +1,155 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+/* Copyright 2026 XxXJoker13XxX and contributors */
+/* JKIV: every player-visible text (English, design section 2). */
+#ifndef JK_STRINGS_H
+#define JK_STRINGS_H
+
+#define JK_S_PRODUCT "JKIV"
+#define JK_S_VERSION "JKIV 1.00"
+#define JK_S_BADGE "Unofficial build"
+#define JK_S_ROOT "/data/JKIV"
+#define JK_S_DIR_GTAIV "/data/JKIV/GTAIV"
+#define JK_S_DIR_VC "/data/JKIV/VC"
+#define JK_S_LOGS_DIR "/data/JKIV/Logs"
+
+/* pad glyph names used inside sentences */
+#define JK_K_CROSS "\xE2\x9C\x95"
+#define JK_K_CIRCLE "\xE2\x97\x8B"
+#define JK_K_SQUARE "\xE2\x96\xA1"
+#define JK_K_TRIANGLE "\xE2\x96\xB3"
+
+/* loader */
+#define JK_S_L_STARTING "Starting the game..."
+
+/* home */
+#define JK_S_G_IV "GTA IV"
+#define JK_S_G_VC "VICE CITY NEXTGEN"
+#define JK_S_H_PLAY "PLAY"
+#define JK_S_H_SETTINGS "SETTINGS"
+#define JK_S_H_HELP "HELP"
+#define JK_S_REC_LINE "Recommended: GTA IV 1.0.8.0 (tested, extra patches). Every other version runs with the general patches."
+#define JK_S_CHIP_FOUND "Found"
+#define JK_S_CHIP_NOT_FOUND "Not found"
+#define JK_S_CHIP_RECOMMENDED "RECOMMENDED"
+#define JK_S_CHIP_GENERAL "general patches"
+#define JK_S_CHIP_NEED_LOADER "extra patches need an ASI loader"
+#define JK_S_CHIP_READY "Ready"
+#define JK_S_CHIP_INSTALL "Install needed"
+#define JK_S_CHIP_UPDATE "Update needed"
+#define JK_S_VC_REQ "Requirements %d/4"
+#define JK_S_VC_READY "VCANGE 7.0.1 ready"
+
+/* settings */
+#define JK_S_SET_HEAD "SETTINGS"
+#define JK_S_SET_FPS "FRAME RATE"
+#define JK_S_SET_HUD "SHOW FPS / MS"
+#define JK_S_SET_FF "FUSIONFIX"
+#define JK_S_SET_LOGS "LOGS & SUPPORT"
+#define JK_S_SET_FOLDER "GAME FOLDER"
+#define JK_S_SET_REPAIR "RE-PATCH"
+#define JK_S_SET_ABOUT "ABOUT"
+#define JK_S_FPS30 "30 FPS lock"
+#define JK_S_FPS60 "Up to 60 FPS"
+#define JK_S_OFF "OFF"
+#define JK_S_ON "ON"
+#define JK_S_HINT_FPS30 "Locks the game to a steady 30 frames per second."
+#define JK_S_HINT_FPS60 "The default. The game runs as fast as the PS4 allows, up to 60 frames per second."
+#define JK_S_HINT_HUD "Shows the frame rate and the frame time in the top right corner while you play."
+#define JK_S_HINT_FF "FusionFix for this game: JKIV's, your own, or none. Switch any time."
+#define JK_S_HINT_LOGS "Game logs and the support bundle."
+#define JK_S_HINT_FOLDER "Where this game must be, and what JKIV found there."
+#define JK_S_HINT_ABOUT "Version, engine and licences."
+#define JK_S_HINT_REPAIR "Re-apply JKIV's patches, a fresh Wine setup for this game, or take JKIV's patches out."
+/* your own saves (r12) */
+#define JK_S_SAVES_HEAD "SAVES"
+#define JK_S_IMPORTED_1 "Imported 1 save into %s. Press PLAY to start."
+#define JK_S_IMPORTED "Imported %d saves into %s. Press PLAY to start."
+#define JK_S_IMPORT_FAIL "Couldn't import all your saves. A save JKIV replaced is kept in System/backup/%s; the rest are still in Import."
+#define JK_S_IMPORT_WAIT "Your saves are waiting in Import/%s. Save once in the game first, then press PLAY to import them."
+/* RE-PATCH (owner wording; the code keeps the name repair) */
+#define JK_S_REP_HEAD "RE-PATCH"
+#define JK_S_REP_FILES "RE-APPLY JKIV PATCHES"
+#define JK_S_REP_REBUILD "FRESH WINE SETUP"
+#define JK_S_REP_REMOVE "REMOVE JKIV PATCHES"
+#define JK_S_REP_HINT_FILES "Checks every file JKIV placed for this game (patches, FusionFix, the graphics layer) against the package and puts back any that are missing or changed."
+#define JK_S_REP_HINT_REBUILD "New Wine setup for this game if it won't start or acts strange. Saves are kept."
+#define JK_S_REP_HINT_REMOVE "Takes JKIV's patches out of this game folder and puts your own files back from JKIV's backups. PLAY adds the extra patches and FusionFix settings again; JKIV's FusionFix only if you choose it."
+#define JK_S_REP_ASK "Are you sure?"
+#define JK_S_REP_YESNO JK_K_CROSS " Yes   " JK_K_CIRCLE " No"
+#define JK_S_REP_FIXED "Re-applied %d files: %s."
+#define JK_S_REP_ALL_OK "All JKIV files are in place. Nothing was changed."
+#define JK_S_REP_NO_GAME "JKIV can't set up this game: check SETTINGS > GAME FOLDER. Nothing was changed."
+#define JK_S_REP_NOT_SET_UP "This game is not set up yet: press PLAY once first. Nothing was changed."
+#define JK_S_REP_REBUILT "A fresh Wine setup for %s is ready. Your saves and game settings were copied over; the old one is kept as %s."
+#define JK_S_REP_REMOVED "JKIV's patches were taken out of the %s folder (%d). The Wine prefix and your saves stay."
+#define JK_S_REP_NOTHING "JKIV has no patches in the %s folder. Nothing was changed."
+
+/* logs & support (as in the earlier launchers) */
+#define JK_S_LOGS_HEAD "LOGS & SUPPORT"
+#define JK_S_LOGS_ENABLE "ENABLE LOGS"
+#define JK_S_LOGS_CLEAR "CLEAR LOGS"
+#define JK_S_LOGS_BUNDLE "SAVE SUPPORT BUNDLE"
+#define JK_S_LOGS_HINT_ENABLE "Writes game logs to /data/JKIV/Logs while you play. Turn on only when something goes wrong."
+#define JK_S_LOGS_HINT_CLEAR "Deletes the game logs and the support bundles in /data/JKIV/Logs. Your saves and settings stay."
+#define JK_S_LOGS_HINT_BUNDLE "Collects the logs of the last runs and your settings into one folder in /data/JKIV/Logs. It holds no saves and no personal data. With a USB drive plugged in, it is copied there too."
+#define JK_S_LOGS_COUNT "%d log files, %s"
+#define JK_S_LOGS_CLEARED "%d log files cleared."
+#define JK_S_BUNDLE_HEAD "SUPPORT BUNDLE"
+#define JK_S_BUNDLE_SAVED "Saved to %s"
+#define JK_S_BUNDLE_USB "Also copied to the USB drive."
+#define JK_S_BUNDLE_NO_USB "Get it with FTP, or plug in a USB drive and save again."
+#define JK_S_BUNDLE_FAILED "The support bundle could not be saved."
+
+/* fusionfix */
+#define JK_S_FF_HEAD "FUSIONFIX"
+#define JK_S_FF_JKIV "JKIV's FusionFix"
+#define JK_S_FF_YOURS "Your FusionFix"
+#define JK_S_FF_NONE "No FusionFix"
+#define JK_S_FF_USE_JKIV "USE JKIV'S"
+#define JK_S_FF_USE_MINE "USE MINE"
+#define JK_S_FF_BODY_JKIV "JKIV's FusionFix is in use. Your own files, if you had any, are kept in a backup: USE MINE puts them back."
+#define JK_S_FF_BODY_YOURS "Your own FusionFix is in use. JKIV keeps it as it is and only sets the frame limit to Off at PLAY (the frame rate comes from JKIV)."
+#define JK_S_FF_BODY_NONE "No FusionFix in this game folder."
+#define JK_S_FF_NOT_SHIPPED "This package has no FusionFix for this game. Bring your own: copy it into the game folder."
+#define JK_S_FF_DONE "Done. Nothing else was changed."
+#define JK_S_FF_NEED_LOADER "FusionFix needs an ASI loader in the game folder (xlive.dll or dinput8.dll). Without one it does not load."
+
+/* game folder */
+#define JK_S_FOLDER_HEAD "GAME FOLDER"
+#define JK_S_FOLDER_RESCAN "RESCAN"
+#define JK_S_FOLDER_COPY "Copy your game folder here with FTP, then press RESCAN."
+
+/* about */
+#define JK_S_ABOUT_HEAD "ABOUT"
+#define JK_S_ABOUT_ENGINE "Engine"
+#define JK_S_ABOUT_LICENCES "Licences and credits are in the package: licenses/ and jkiv-files/about/."
+
+/* help */
+#define JK_S_HELP_HEAD "HELP"
+
+/* progress / errors */
+#define JK_S_SETUP_HEAD "SETTING UP %s"
+#define JK_S_SETUP_BODY "The first start of each game copies about 330 MB and takes a few minutes; later starts are fast. Please do not close JKIV or turn off the PS4."
+#define JK_S_FAILED_HEAD "THE GAME DIDN'T START"
+#define JK_S_FAILED_IV "GTA IV didn't start."
+#define JK_S_FAILED_VC "Vice City didn't start."
+#define JK_S_FAILED_BODY "Try again. If it happens again, turn on logs, start once more, then save a support bundle."
+#define JK_S_E201 "GTA IV not found. Copy your game folder to /data/JKIV/GTAIV."
+#define JK_S_E201_VC "Vice City not found. Copy your game folder to /data/JKIV/VC."
+#define JK_S_E202 "No GTAIV.exe in %s."
+#define JK_S_E203 "This GTAIV.exe can't be read or isn't GTA IV."
+#define JK_S_E205 "Two game folders: %s and %s. Keep one."
+#define JK_S_E210 "Vice City requirements not met: %s."
+#define JK_S_E220 "Not enough free space: %lld MB needed, %lld MB free."
+#define JK_S_E301 "Couldn't prepare the game system files."
+#define JK_S_E310 "Couldn't copy JKIV files. Nothing was changed."
+#define JK_S_E401 "JKIV engine files are damaged. Reinstall the JKIV package."
+#define JK_S_E402 "This engine set doesn't fit this launcher."
+#define JK_S_NOTHING_CHANGED "Nothing was changed."
+
+#define JK_S_REQ_FOLDER "Copy your Vice City folder to /data/JKIV/VC"
+#define JK_S_REQ_EXE "Needs the 1.0.8.0 GTAIV.exe from VCANGE 7.0.1"
+#define JK_S_REQ_LOADER "VCANGE 7.0.1 not complete: xlive.dll (ASI loader) missing"
+#define JK_S_REQ_UPDATE "VCANGE 7.0.1 not complete: update folder missing"
+
+#endif
