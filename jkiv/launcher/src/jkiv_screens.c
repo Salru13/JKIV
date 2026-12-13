@@ -275,6 +275,10 @@ static void draw_folder(JkFrame *f, const JkivModel *m)
         if (v->req_missing & JKIV_REQ_LOADER) { jk_text(f, JK_FONT_BODY, X0, y, JK_S_REQ_LOADER, JK_RGB_RED_TEXT); y += 50; }
         if (v->req_missing & JKIV_REQ_UPDATE) { jk_text(f, JK_FONT_BODY, X0, y, JK_S_REQ_UPDATE, JK_RGB_RED_TEXT); y += 50; }
     }
+    if (v->set_aside > 0) {
+        snprintf(t, sizeof t, JK_S_ASIDE_FOLDER, v->set_aside, v->set_aside == 1 ? "" : "s", m->active == JKIV_GTAIV ? "gtaiv" : "vc");
+        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_SMOKE);
+    }
     wrap_text(f, JK_FONT_BODY, X0, y + 30, 1500, JK_S_FOLDER_COPY, JK_RGB_SMOKE);
 }
 
@@ -353,7 +357,9 @@ static const HelpPage HELP[] = {
       "Vice City Nextgen runs on its own GTA IV 1.0.8.0 copy. On your PC, in this order: apply VC Nextgen, then "
       "VCANGE 7.0.1, then run its cleanup step.\n"
       "Copy the finished folder to /data/JKIV/VC. Your GTA IV folder stays as it is.\n"
-      "The right panel on the home screen lists what is still missing (game file, ASI loader, update).",
+      "The right panel on the home screen lists what is still missing (game file, ASI loader, update).\n"
+      "Plugins that do not run on PS4 (IVSDKDotNet, discord_rpc, ZMenuIV and a few more) are set aside at PLAY, never "
+      "deleted: SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back.",
       "0|/data/JKIV/VC/|\n1|GTAIV.exe|1.0.8.0\n1|xlive.dll|ASI loader\n1|...|the rest of the folder" },
     { "SETTINGS", JKIV_GTAIV,
       "FRAME RATE: Up to 60 FPS (the default) runs as fast as the PS4 allows; 30 FPS lock holds a steady 30.\n"

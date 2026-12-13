@@ -121,6 +121,11 @@
 /* game folder */
 #define JK_S_FOLDER_HEAD "GAME FOLDER"
 #define JK_S_FOLDER_RESCAN "RESCAN"
+/* r14: mods that stop the game on PS4, moved aside at PLAY (never deleted) */
+#define JK_S_ASIDE_HEAD "MODS SET ASIDE"
+#define JK_S_ASIDE_MSG "%d mod%s set aside (not supported on PS4): %s. They are kept in System/backup/%s/set-aside; SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back. Press PLAY again to start."
+#define JK_S_ASIDE_FOLDER "%d mod%s set aside (not supported on PS4), kept in System/backup/%s/set-aside."
+#define JK_S_ASIDE_FAIL "A mod that does not run on PS4 could not be moved out of the %s folder. Move %s out of it with FTP, then press PLAY."
 #define JK_S_FOLDER_COPY "Copy your game folder here with FTP, then press RESCAN."
 
 /* about */

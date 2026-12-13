@@ -69,6 +69,7 @@ typedef struct JkivGameView {
     int installed;            /* JKIV_INST_* */
     int ff;                   /* JKIV_FF_* */
     int ff_shipped;           /* this package has FusionFix files for the game */
+    int set_aside;            /* r14: mods JKIV moved out of the game folder (not supported on PS4), still kept aside */
     int fps60, hud;           /* the player's choices */
 } JkivGameView;
 
@@ -80,7 +81,7 @@ typedef struct JkivModel {
     JkivGameView g[JKIV_NGAMES];
     int logs_on;
     int log_files; long long log_bytes;
-    char msg_head[64], msg[400];      /* MESSAGE screen / result lines */
+    char msg_head[64], msg[700];      /* MESSAGE screen / result lines */
     int msg_bad;
     int bundle_state;                 /* 0 none, 1 saved, -1 failed */
     char bundle_dir[256]; int bundle_usb;
@@ -138,6 +139,12 @@ int jkiv_app_repair(JkivApp *a, int g);
  * -2 waiting but the game has no save folder yet (save once in the game), -1 failed (MESSAGE shown) */
 int jkiv_app_import_saves(JkivApp *a, int g);
 int jkiv_app_rebuild_prefix(JkivApp *a, int g);
+/* r14: the mods that stop the game on PS4 (jkiv_app.c SET_ASIDE, in the game folder or plugins/, any letter case) move to
+ * <system_root>/backup/<g>/set-aside/ (journal games/<g>/set-aside.txt); returns how many moved now (names in list),
+ * -1 when one could not be moved. Never deletes. */
+int jkiv_app_set_aside(JkivApp *a, int g, char *list, size_t cap);
+/* puts them back where they were (a path that has a file again keeps its set-aside copy); returns how many */
+int jkiv_app_restore_set_aside(JkivApp *a, int g);
 int jkiv_app_remove_changes(JkivApp *a, int g);
 int jkiv_help_pages(void);
 int jkiv_help_fit(int page, int *bottom, int *right);

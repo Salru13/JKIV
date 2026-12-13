@@ -531,6 +531,90 @@ static void warm_caches(void)
     snprintf(p, sizeof p, "%s/cache", FILES); tmp_rm_rf(p);
 }
 
+/* r14: the plugins a full VC Nextgen pack carries that stop the game on PS4 leave the game folder at PLAY (moved, never
+ * deleted, journal), the message names them once, REMOVE JKIV PATCHES puts them back; IVTweaker / XLivelessAddon stay. */
+static void set_aside_mods(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    char why[300] = "", vc[400], iv[400], buf[128], p[800];
+    snprintf(vc, sizeof vc, "%s/VC", ROOT);
+    snprintf(iv, sizeof iv, "%s/GTAIV", ROOT);
+    tmp_put(vc, "IVSDKDotNet.asi", "ivsdk\n");
+    tmp_put(vc, "ScriptHook.dll", "root sh 2010\n");           /* root: not on the list, stays */
+    tmp_put(vc, "discord_rpc.asi", "discord in root\n");        /* only plugins/ is listed: stays */
+    tmp_put(vc, "plugins/IVSDKDotNet.asi", "ivsdk in plugins\n"); /* only the root one is listed: stays */
+    tmp_put(vc, "plugins/IVLodLights.asi", "lod lights\n");      /* not on the list: stays */
+    tmp_put(vc, "plugins/discord_rpc.asi", "discord one\n");
+    tmp_put(vc, "plugins/ZMENUIV.ASI", "zmenu\n");                 /* any letter case */
+    tmp_put(vc, "plugins/ScriptHook.dll", "plugins sh\n");
+    tmp_put(vc, "plugins/IVTweaker.asi", "limit adjuster\n");      /* required: stays */
+    tmp_put(vc, "plugins/XLivelessAddon.asi", "xliveless\n");      /* stays */
+    tmp_put(vc, "IVSDKDotNet/scripts/a.ivsdk.dll", "script\n");    /* loaded only by the asi: stays */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 0);
+    /* PLAY: five move, the message names them, PLAY stops once */
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) != 0);
+    CHECK(a.m.screen == JKS_MESSAGE && !strcmp(a.m.msg_head, JK_S_ASIDE_HEAD) && strstr(a.m.msg, "4 mods set aside (not supported on PS4)"));
+    CHECK(strstr(a.m.msg, "IVSDKDotNet.asi") && strstr(a.m.msg, "discord_rpc.asi") && strstr(a.m.msg, "ZMENUIV.ASI"));
+    CHECK(!tmp_exists(vc, "IVSDKDotNet.asi") && !tmp_exists(vc, "plugins/discord_rpc.asi")
+          && !tmp_exists(vc, "plugins/ZMENUIV.ASI") && !tmp_exists(vc, "plugins/ScriptHook.dll"));
+    CHECK(tmp_exists(vc, "ScriptHook.dll") && tmp_exists(vc, "discord_rpc.asi") && tmp_exists(vc, "plugins/IVSDKDotNet.asi")
+          && tmp_exists(vc, "plugins/IVLodLights.asi"));
+    CHECK(tmp_exists(vc, "plugins/IVTweaker.asi") && tmp_exists(vc, "plugins/XLivelessAddon.asi") && tmp_exists(vc, "IVSDKDotNet/scripts/a.ivsdk.dll"));
+    snprintf(p, sizeof p, "%s/backup/vc/set-aside/IVSDKDotNet.asi", SYS);
+    CHECK(file_is(p, "ivsdk\n"));
+    snprintf(p, sizeof p, "%s/backup/vc/set-aside/plugins/ScriptHook.dll", SYS);
+    CHECK(file_is(p, "plugins sh\n"));
+    snprintf(p, sizeof p, "%s/backup/vc/set-aside/plugins/ZMENUIV.ASI", SYS);
+    CHECK(file_is(p, "zmenu\n"));
+    snprintf(p, sizeof p, "%s/games/vc/set-aside.txt", SYS);
+    CHECK(file_has(p, "aside\tplugins/discord_rpc.asi\tbackup/vc/set-aside/plugins/discord_rpc.asi\n"));
+    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 4);
+    /* the next PLAY starts: nothing left to move (idempotent) */
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0 && a.dec.start == 1);
+    CHECK_EQ(jkiv_app_set_aside(&a, JKIV_VC, buf, sizeof buf), 0);
+    /* the player copies one in again: it goes aside as .2, the first copy is not overwritten */
+    tmp_put(vc, "plugins/discord_rpc.asi", "discord two\n");
+    CHECK_EQ(jkiv_app_set_aside(&a, JKIV_VC, buf, sizeof buf), 1);
+    CHECK(!strcmp(buf, "discord_rpc.asi"));
+    snprintf(p, sizeof p, "%s/backup/vc/set-aside/plugins/discord_rpc.asi.2", SYS);
+    CHECK(file_is(p, "discord two\n"));
+    snprintf(p, sizeof p, "%s/backup/vc/set-aside/plugins/discord_rpc.asi", SYS);
+    CHECK(file_is(p, "discord one\n"));
+    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 5);
+    /* GTA IV gets the same rule */
+    tmp_put(iv, "plugins/V-Handling.asi", "vh\n");
+    CHECK_EQ(jkiv_app_set_aside(&a, JKIV_GTAIV, buf, sizeof buf), 1);
+    CHECK(!tmp_exists(iv, "plugins/V-Handling.asi"));
+    CHECK_EQ(jkiv_app_restore_set_aside(&a, JKIV_GTAIV), 1);
+    CHECK(tmp_exists(iv, "plugins/V-Handling.asi"));
+    snprintf(p, sizeof p, "%s/games/gtaiv/set-aside.txt", SYS);
+    CHECK(!jk_fs_exists(p));
+    snprintf(p, sizeof p, "%s/plugins/V-Handling.asi", iv);
+    unlink(p);
+    /* REMOVE JKIV PATCHES: every path back where it was; a path holding a file again keeps the second copy aside */
+    CHECK(jkiv_app_remove_changes(&a, JKIV_VC) >= 4);
+    CHECK(tmp_exists(vc, "IVSDKDotNet.asi") && tmp_exists(vc, "plugins/ZMENUIV.ASI")
+          && tmp_exists(vc, "plugins/ScriptHook.dll"));
+    snprintf(p, sizeof p, "%s/plugins/discord_rpc.asi", vc);
+    CHECK(file_is(p, "discord one\n"));
+    snprintf(p, sizeof p, "%s/backup/vc/set-aside/plugins/discord_rpc.asi.2", SYS);
+    CHECK(file_is(p, "discord two\n"));
+    snprintf(p, sizeof p, "%s/games/vc/set-aside.txt", SYS);
+    CHECK(file_has(p, "discord_rpc.asi.2") && !file_has(p, "ZMENUIV"));
+    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 1);
+    CHECK(strstr(a.m.msg, "taken out"));
+    jkiv_app_free(&a);
+    /* clean up for the later tests */
+    char cmd[2400];
+    snprintf(cmd, sizeof cmd, "cd '%s' && rm -rf IVSDKDotNet.asi ScriptHook.dll discord_rpc.asi plugins/IVSDKDotNet.asi plugins/IVLodLights.asi IVSDKDotNet plugins/discord_rpc.asi plugins/ZMENUIV.ASI "
+             "plugins/ScriptHook.dll plugins/IVTweaker.asi plugins/XLivelessAddon.asi '%s/backup/vc/set-aside' '%s/games/vc/set-aside.txt'", vc, SYS, SYS);
+    CHECK(system(cmd) == 0);
+}
+
 /* r12 (owner): your own saves. /data/JKIV/Import/<GTAIV|VC> is made at start; at PLAY every SGTA* file there goes
  * to the folder that holds the game's newest save (GTA IV: the prefix AppData; VC with XLivelessAddon
  * CustomSavePath: the game folder), a different file there is backed up first, the import copy is removed and the
@@ -996,6 +1080,18 @@ static void goldens(void)
             snprintf(p, sizeof p, "%s/%s.png", pv, R[k].n);
             CHECK(jk_png_write(p, &f) == 0);
         }
+        a.m.screen = JKS_FOLDER; a.m.active = 1; a.m.g[1].set_aside = 6;
+        jkiv_draw(&f, &a.m);
+        snprintf(p, sizeof p, "%s/folder-vc-set-aside.png", pv);
+        CHECK(jk_png_write(p, &f) == 0);
+        a.m.g[1].set_aside = 0;
+        a.m.screen = JKS_MESSAGE; a.m.msg_bad = 0;
+        snprintf(a.m.msg_head, sizeof a.m.msg_head, "%s", JK_S_ASIDE_HEAD);
+        snprintf(a.m.msg, sizeof a.m.msg, JK_S_ASIDE_MSG, 10, "s", "IVSDKDotNet.asi, discord_rpc.asi, libssp-0.dll, ZMenuIV.asi, GTAIV.XboxRainDroplets.asi, "
+                 "VolumetricLights.asi, V-Handling.asi, ScriptHook.dll, ScriptHookHook.dll, bass.dll", "vc");
+        jkiv_draw(&f, &a.m);
+        snprintf(p, sizeof p, "%s/message-set-aside.png", pv);
+        CHECK(jk_png_write(p, &f) == 0);
         a.m.screen = JKS_HOME; a.m.active = 0;
         a.m.release.state = JK_REL_OFFICIAL;
         jkiv_draw(&f, &a.m);
@@ -1033,6 +1129,7 @@ int main(void)
     RUN(help_pages_fit);
     RUN(repair_section);
     RUN(save_import);
+    RUN(set_aside_mods);
     RUN(missing_vc_requirements_block_play);
     RUN(goldens);
     tmp_rm_rf(T);

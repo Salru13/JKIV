@@ -12,6 +12,11 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
   the extra patches. Other versions (also the Complete Edition) run with the general patches.
 - **Right:** a GTA IV **1.0.8.0** folder with **Vice City Nextgen** and **VCANGE 7.0.1** applied (run its cleanup
   first). It needs the ASI loader (`xlive.dll`) and the `update` folder.
+  Some plugins of the full pack do not run on PS4 and stop the game before its first picture: IVSDKDotNet.asi (in the
+  game folder) and, in `plugins/`, discord_rpc.asi, libssp-0.dll, ZMenuIV.asi, GTAIV.XboxRainDroplets.asi,
+  VolumetricLights.asi, V-Handling.asi, ScriptHook.dll, ScriptHookHook.dll and bass.dll. PLAY moves them (never deletes them) to
+  `/data/JKIV/System/backup/<game>/set-aside/` and says which; SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back.
+  IVTweaker.asi (VC needs it), ZolikaPatch, XLivelessAddon and FusionFix stay.
 
 ## Install
 

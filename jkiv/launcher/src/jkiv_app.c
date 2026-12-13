@@ -99,6 +99,7 @@ int jkiv_layout_make(const char *root, const char *sys, const char *logs)
 static void prefix_dir(const JkivApp *a, int g, char *out, size_t cap) { pathf(out, cap, "%s/prefixes/%s", a->s->system_root, GKEY[g]); }
 static void save_game_settings(JkivApp *a, int g);
 static int ci_path(const char *dir, const char *rel, char *out, size_t cap);
+static int aside_count(const JkivApp *a, int g);
 static void game_state(const JkivApp *a, int g, const char *f, char *out, size_t cap) { pathf(out, cap, "%s/games/%s/%s", a->s->system_root, GKEY[g], f); }
 static void seed_dir(const JkivApp *a, char *out, size_t cap) { pathf(out, cap, "%s/seed", a->s->files_dir); }
 
@@ -264,6 +265,7 @@ static void scan_game(JkivApp *a, int g)
         free(have);
     }
     ff_detect(a, g);
+    v->set_aside = aside_count(a, g);
 }
 
 static void count_logs_dir(const char *dir, int *n, long long *bytes)
@@ -662,6 +664,12 @@ int jkiv_app_repair(JkivApp *a, int g)
         }
         ff_free(rel, fsha, n);
     }
+    {   /* r14: mods that stop the game on PS4, copied in again */
+        char names[300];
+        int k = jkiv_app_set_aside(a, g, names, sizeof names);
+        if (k < 0) return message(a, "E330", 1, JK_S_ASIDE_FAIL, GNAME[g], names);
+        if (k > 0) { fixed += k; add_name(list, sizeof list, names); }
+    }
     logf_(a, "repair %s: %d fixed %s", GKEY[g], fixed, list);
     if (fixed) message(a, JK_S_REP_HEAD, 0, JK_S_REP_FIXED, fixed, list);
     else message(a, JK_S_REP_HEAD, 0, "%s", JK_S_REP_ALL_OK);
@@ -742,6 +750,131 @@ int jkiv_app_rebuild_prefix(JkivApp *a, int g)
     return 0;
 }
 
+/* ---- r14: mods that stop the game on PS4 ------------------------------------------------------------------
+ * Exactly the plugins a full VC Nextgen / VCANGE pack carries that the proven console folder does not have
+ * (evidence: the last working VC run loads only xlive.dll, d3d9.dll, binkw32.dll, vcfast.asi and plugins/{FusionFix,
+ * IVTweaker, XLivelessAddon, ZolikaPatch}; the tester bundles 2026-12-12 load exactly these ten more). IVSDKDotNet.asi
+ * needs .NET (Wine Mono, not on PS4: exit before the first frame); discord_rpc.asi pulls in the network DLLs that fault on
+ * PS4; the rest were never run here. Exact places, any letter case: [0] the game folder, [1] its plugins/. */
+static const char *const SET_ASIDE_ROOT[] = { "IVSDKDotNet.asi", NULL };
+static const char *const SET_ASIDE_PLUGINS[] = {
+    "discord_rpc.asi", "libssp-0.dll", "ZMenuIV.asi", "GTAIV.XboxRainDroplets.asi", "VolumetricLights.asi", "V-Handling.asi",
+    "ScriptHook.dll", "ScriptHookHook.dll", "bass.dll", NULL };
+
+static int aside_name(int where, const char *n)
+{
+    for (const char *const *s = where ? SET_ASIDE_PLUGINS : SET_ASIDE_ROOT; *s; s++) if (!strcasecmp(n, *s)) return 1;
+    return 0;
+}
+
+static void aside_journal(const JkivApp *a, int g, char *out, size_t cap) { game_state(a, g, "set-aside.txt", out, cap); }
+
+/* journal lines "aside\t<path in the game folder>\t<path under System>" whose set-aside copy still exists */
+static int aside_count(const JkivApp *a, int g)
+{
+    char jp[512];
+    aside_journal(a, g, jp, sizeof jp);
+    size_t len = 0;
+    char *t = jk_fs_read(jp, 1 << 20, &len);
+    int n = 0;
+    char *save = NULL;
+    for (char *ln = t ? strtok_r(t, "\n", &save) : NULL; ln; ln = strtok_r(NULL, "\n", &save)) {
+        char *t1 = strchr(ln, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL, p[1024];
+        if (strncmp(ln, "aside\t", 6) || !t2) continue;
+        if (pathf(p, sizeof p, "%s/%s", a->s->system_root, t2 + 1) == 0 && jk_fs_exists(p)) n++;
+    }
+    free(t);
+    return n;
+}
+
+int jkiv_app_set_aside(JkivApp *a, int g, char *list, size_t cap)
+{
+    JkivGameView *v = &a->m.g[g];
+    if (list && cap) list[0] = 0;
+    if (v->found != 1 || !v->dir[0]) return 0;
+    char locs[2][1024], pre[2][256];
+    int where[2], nl = 0;
+    jkiv_cpy(locs[nl], sizeof locs[0], v->dir); pre[nl][0] = 0; where[nl++] = 0;
+    if (ci_path(v->dir, "plugins", locs[nl], sizeof locs[0]) == 0 && jk_fs_is_dir(locs[nl])) {
+        const char *b = strrchr(locs[nl], '/');
+        snprintf(pre[nl], sizeof pre[0], "%s/", b ? b + 1 : "plugins");
+        where[nl++] = 1;
+    }
+    char jp[512];
+    aside_journal(a, g, jp, sizeof jp);
+    int moved = 0;
+    for (int l = 0; l < nl; l++) {
+        char names[16][256];
+        int nn = 0;
+        DIR *dp = opendir(locs[l]);
+        if (!dp) continue;
+        struct dirent *e;
+        while ((e = readdir(dp)) && nn < 16) if (aside_name(where[l], e->d_name)) jkiv_cpy(names[nn++], sizeof names[0], e->d_name);
+        closedir(dp);
+        for (int i = 0; i < nn; i++) {
+            char src[1400], rel[600], bk[900], dst[1400];
+            struct stat st;
+            if (pathf(src, sizeof src, "%s/%s", locs[l], names[i]) != 0 || lstat(src, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+            snprintf(rel, sizeof rel, "%s%s", pre[l], names[i]);
+            /* a name set aside before (the player copied it in again) gets .2, .3, ...: nothing is overwritten */
+            int k = 1;
+            do {
+                if (k == 1) snprintf(bk, sizeof bk, "backup/%s/set-aside/%s", GKEY[g], rel);
+                else snprintf(bk, sizeof bk, "backup/%s/set-aside/%s.%d", GKEY[g], rel, k);
+                if (pathf(dst, sizeof dst, "%s/%s", a->s->system_root, bk) != 0) return -1;
+            } while (jk_fs_exists(dst) && ++k < 100);
+            if (jk_fs_rename(src, dst) != 0 && (jk_fs_mkdir_parent(dst) != 0 || jk_fs_copy_checked(src, dst, NULL) != 0 || jk_fs_remove(src) != 0)) {
+                logf_(a, "set-aside %s: %s could not be moved", GKEY[g], rel);
+                if (list && cap) jkiv_cpy(list, cap, rel);
+                return -1;
+            }
+            size_t jl = 0;
+            char *old = jk_fs_read(jp, 1 << 20, &jl);
+            size_t need = jl + strlen(rel) + strlen(bk) + 16;
+            char *nt = malloc(need);
+            if (nt) {
+                snprintf(nt, need, "%saside\t%s\t%s\n", old ? old : "", rel, bk);
+                if (jk_fs_mkdir_parent(jp) != 0 || write_text(jp, nt) != 0) logf_(a, "set-aside %s: journal not written", GKEY[g]);
+            }
+            free(nt); free(old);
+            if (list && cap) add_name(list, cap, names[i]);
+            logf_(a, "set-aside %s: %s -> %s", GKEY[g], rel, bk);
+            moved++;
+        }
+    }
+    v->set_aside = aside_count(a, g);
+    return moved;
+}
+
+int jkiv_app_restore_set_aside(JkivApp *a, int g)
+{
+    JkivGameView *v = &a->m.g[g];
+    char jp[512];
+    aside_journal(a, g, jp, sizeof jp);
+    size_t len = 0;
+    char *t = jk_fs_read(jp, 1 << 20, &len);
+    if (!t || v->found != 1) { free(t); return 0; }
+    char *keep = calloc(1, len + 1);
+    size_t kl = 0;
+    int n = 0;
+    char *save = NULL;
+    for (char *ln = strtok_r(t, "\n", &save); ln; ln = strtok_r(NULL, "\n", &save)) {
+        char *t1 = strchr(ln, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL, from[1024], to[1400], rel[600];
+        if (strncmp(ln, "aside\t", 6) || !t2 || (size_t)(t2 - t1 - 1) >= sizeof rel) continue;
+        memcpy(rel, t1 + 1, (size_t)(t2 - t1 - 1)); rel[t2 - t1 - 1] = 0;
+        if (pathf(from, sizeof from, "%s/%s", a->s->system_root, t2 + 1) != 0 || !jk_fs_exists(from)) continue;
+        if (jk_fs_safe_path(v->dir, rel) != 0 || jk_fs_join(to, sizeof to, v->dir, rel) != 0) continue;
+        if (!jk_fs_exists(to) && jk_fs_rename(from, to) == 0) { n++; logf_(a, "set-aside %s: %s put back", GKEY[g], rel); continue; }
+        /* a file is there again (or the move failed): the set-aside copy stays, so does its line */
+        if (keep) { memcpy(keep + kl, ln, strlen(ln)); kl += strlen(ln); keep[kl++] = '\n'; }
+    }
+    if (keep && kl) (void)write_text(jp, keep);
+    else (void)jk_fs_remove(jp);
+    free(keep); free(t);
+    v->set_aside = aside_count(a, g);
+    return n;
+}
+
 int jkiv_app_remove_changes(JkivApp *a, int g)
 {
     JkivGameView *v = &a->m.g[g];
@@ -789,6 +922,8 @@ int jkiv_app_remove_changes(JkivApp *a, int g)
     char ffj[512];
     game_state(a, g, "fusionfix.txt", ffj, sizeof ffj);
     if (jk_fs_exists(ffj)) { (void)ff_use_mine(a, g); n++; }
+    /* r14: the mods JKIV set aside go back */
+    n += jkiv_app_restore_set_aside(a, g);
     logf_(a, "remove %s: %d changes taken out", GKEY[g], n);
     refresh(a);
     if (n) message(a, JK_S_REP_HEAD, 0, JK_S_REP_REMOVED, GNAME[g], n);
@@ -1097,6 +1232,12 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
     if (g == JKIV_VC && v->req_missing) {
         const char *what = v->req_missing & JKIV_REQ_EXE ? JK_S_REQ_EXE : v->req_missing & JKIV_REQ_LOADER ? JK_S_REQ_LOADER : JK_S_REQ_UPDATE;
         return message(a, "E210", 1, JK_S_E210, what);
+    }
+    {   /* r14: mods that stop the game on PS4 leave the game folder first; say once which, then the next PLAY starts */
+        char names[300];
+        int k = jkiv_app_set_aside(a, g, names, sizeof names);
+        if (k < 0) return message(a, "E330", 1, JK_S_ASIDE_FAIL, GNAME[g], names);
+        if (k > 0) return message(a, JK_S_ASIDE_HEAD, 0, JK_S_ASIDE_MSG, k, k == 1 ? "" : "s", names, GKEY[g]);
     }
     if (v->installed != JKIV_INST_OK) {
         if (install_game(a, g) != 0) return -1;
