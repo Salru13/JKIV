@@ -99,6 +99,9 @@ Save once in the game first, then put your saves in Import and press PLAY. If th
 ### The game didn't start
 Turn on logs in **LOGS & SUPPORT**, start once more, then save a support bundle and send it.
 
+### "N mods set aside (not supported on PS4)"
+Some plugins from the full Vice City Nextgen / VCANGE pack cannot run on the PS4 and stop the game before its first picture. At PLAY, JKIV moves only these files out of the game folder, if they are there, to `/data/JKIV/System/backup/<game>/set-aside/` (nothing is deleted): `IVSDKDotNet.asi`, and in `plugins/`: `discord_rpc.asi`, `libssp-0.dll`, `ZMenuIV.asi`, `GTAIV.XboxRainDroplets.asi`, `VolumetricLights.asi`, `V-Handling.asi`, `ScriptHook.dll`, `ScriptHookHook.dll`, `bass.dll`. Vice City keeps what it needs (`IVTweaker`, `ZolikaPatch`, `XLivelessAddon`, FusionFix). **SETTINGS → RE-PATCH → REMOVE JKIV PATCHES** puts them back.
+
 ### The game acts strange or won't start any more
 **SETTINGS → RE-PATCH → FRESH WINE SETUP** makes a new Wine setup for that game. Your saves are kept.
 
