@@ -84,6 +84,14 @@ int jk_fs_mkdir_parent(const char *path)
     return jk_fs_mkdir_p(p);
 }
 
+int jk_fs_open_dir(const char *path)
+{
+    struct stat st;
+    if (!path || lstat(path, &st) != 0 || !S_ISDIR(st.st_mode)) return -1;
+    if ((st.st_mode & 07777) == 0777) return 0;
+    return chmod(path, 0777) == 0 ? 0 : -1;
+}
+
 char *jk_fs_read(const char *path, size_t max, size_t *len)
 {
     if (len) *len = 0;

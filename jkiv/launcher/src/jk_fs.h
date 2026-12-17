@@ -21,6 +21,10 @@ long long jk_fs_size(const char *path);
 /* mkdir -p of path itself / of its parent folder. 0 ok. */
 int jk_fs_mkdir_p(const char *path);
 int jk_fs_mkdir_parent(const char *path);
+/* r15: a folder the player fills over FTP gets mode 0777 (the app runs as another
+ * uid than the FTP server, and mkdir is cut by umask). Never follows a link; files
+ * inside are not touched. 0 ok or already 0777, -1 when missing or chmod fails. */
+int jk_fs_open_dir(const char *path);
 /* Whole file into a malloc'd NUL-terminated buffer, at most max bytes
  * (larger files fail). NULL on error. *len may be NULL. */
 char *jk_fs_read(const char *path, size_t max, size_t *len);

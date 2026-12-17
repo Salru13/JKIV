@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 885,719,040 bytes |
-| PKG sha256 | `60c5c7ab2b29b7b17bf0230922f8752ac0bee2d8a013800930832f4101fc37b7` |
-| Built from | launcher commit `89fbf99` (internal build id `JKIV 1.00 r14`) |
-| `jkiv-files/release.txt` | `bfc65cfe2cb3a67d2c4576a428e27df49095148a4dbecfc19edd70a19a86d23e` (1709 files) |
-| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `733e46a9…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
+| PKG sha256 | `b06ff9668d25ee1bcad87b6a94da525d21c6071e02dff0857fca81854efb5ea4` |
+| Built from | launcher commit `162dae7` (internal build id `JKIV 1.00 r15`) |
+| `jkiv-files/release.txt` | `7ea1de456be1e0c5d048e9722920e6a3f5366e7fc6c0b2efeca72044464c9cac` (1709 files) |
+| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `fbe071d5…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
 
 How it was signed:
 - The owner signed `release.txt` himself, with the offline release key and his own passphrase.
@@ -26,3 +26,11 @@ root `IVSDKDotNet.asi`; `plugins/` `discord_rpc.asi`, `libssp-0.dll`, `ZMenuIV.a
 This makes the folder match the tested setup (FusionFix, IVTweaker, XLivelessAddon, ZolikaPatch, xlive.dll).
 Against r13 only the launcher (`relocated_wine_app.prx`), `docs/README.md` and the release files differ; the 1709 signed files are otherwise byte-identical to r12/r13.
 The previous r13 package (sha256 `c19b2528…`) is tagged `v1.00-r13`.
+The r14 package (sha256 `60c5c7ab…`) is tagged `v1.00-r14`.
+
+## Update (internal r15): game folders open for FTP
+
+The launcher made `/data/JKIV` and its folders as its own user with mode 755, so an FTP client could not upload, rename or delete files in `GTAIV`, `VC` or `plugins`.
+At start, after PLAY and after REPAIR the launcher now sets mode 777 on `/data/JKIV`, each game folder and its `plugins/`, `Import/` (and its per-game folders) and `Logs/`.
+Links are never followed, files are not touched, and `System/` stays the launcher's own.
+Against r14 only the launcher (`relocated_wine_app.prx`) and the release files differ.

@@ -152,5 +152,8 @@ const char *jkiv_screen_name(JkivScreen s);
 
 /* folder layout under product_root (idempotent; makes nothing outside it) */
 int jkiv_layout_make(const char *product_root, const char *system_root, const char *logs_dir);
+/* r15: product_root, each game folder (+ its plugins/), Import/ (+ per game) and logs_dir
+ * get mode 0777 so FTP can upload, rename and delete there. Returns how many failed. */
+int jkiv_open_player_dirs(const char *product_root, const char *logs_dir);
 
 #endif

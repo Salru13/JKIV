@@ -1109,6 +1109,40 @@ static void goldens(void)
     jkiv_app_free(&a);
 }
 
+/* r15: the app makes JKIV folders as its own uid; FTP (another uid) must still write there */
+static void player_dirs_open_for_ftp(void)
+{
+    char root[256], p[512], sys[512], logs[512];
+    tmp_dir(root, sizeof root);
+    umask(022);
+    snprintf(sys, sizeof sys, "%s/System", root);
+    snprintf(logs, sizeof logs, "%s/Logs", root);
+    snprintf(p, sizeof p, "%s/GTAIV", root); CHECK(mkdir(p, 0755) == 0);
+    snprintf(p, sizeof p, "%s/vc", root);    CHECK(mkdir(p, 0755) == 0);   /* other spelling */
+    snprintf(p, sizeof p, "%s/vc/plugins", root); CHECK(mkdir(p, 0755) == 0);
+    snprintf(p, sizeof p, "%s/vc/plugins/keep.asi", root); tmp_put(root, "vc/plugins/keep.asi", "x");
+    CHECK(chmod(p, 0644) == 0);
+    CHECK_EQ(jkiv_layout_make(root, sys, logs), 0);
+    const char *open_[] = { "", "/GTAIV", "/vc", "/vc/plugins", "/Import", "/Import/GTAIV", "/Import/VC", "/Logs", NULL };
+    for (const char **r = open_; *r; r++) {
+        struct stat st;
+        snprintf(p, sizeof p, "%s%s", root, *r);
+        CHECK(stat(p, &st) == 0 && (st.st_mode & 07777) == 0777);
+    }
+    struct stat st;
+    snprintf(p, sizeof p, "%s/vc/plugins/keep.asi", root);
+    CHECK(stat(p, &st) == 0 && (st.st_mode & 07777) == 0644);   /* files untouched */
+    CHECK(stat(sys, &st) == 0 && (st.st_mode & 07777) == 0755);  /* System stays the app's own */
+    /* a link is never followed */
+    char out[256]; tmp_dir(out, sizeof out); CHECK(chmod(out, 0700) == 0);
+    snprintf(p, sizeof p, "%s/lnk", root); CHECK(symlink(out, p) == 0);
+    CHECK(jk_fs_open_dir(p) == -1);
+    CHECK(stat(out, &st) == 0 && (st.st_mode & 07777) == 0700);
+    CHECK_EQ(jkiv_open_player_dirs(root, logs), 0);   /* idempotent */
+    tmp_rm_rf(out);
+    tmp_rm_rf(root);
+}
+
 int main(void)
 {
     test_keys();
@@ -1130,6 +1164,7 @@ int main(void)
     RUN(repair_section);
     RUN(save_import);
     RUN(set_aside_mods);
+    RUN(player_dirs_open_for_ftp);
     RUN(missing_vc_requirements_block_play);
     RUN(goldens);
     tmp_rm_rf(T);

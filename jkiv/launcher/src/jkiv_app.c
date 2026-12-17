@@ -91,7 +91,25 @@ int jkiv_layout_make(const char *root, const char *sys, const char *logs)
     for (const char *const *s = SUB; *s; s++)
         if (pathf(p, sizeof p, "%s/%s", sys, *s) != 0 || jk_fs_mkdir_p(p) != 0) rc = -1;
     if (jk_fs_mkdir_p(logs) != 0) rc = -1;
+    (void)jkiv_open_player_dirs(root, logs);
     return rc;
+}
+
+int jkiv_open_player_dirs(const char *root, const char *logs)
+{
+    char p[1024];
+    int bad = 0;
+    if (root && jk_fs_open_dir(root) != 0) bad++;
+    for (int g = 0; root && g < JKIV_NGAMES; g++) {
+        char dir[1024], other[1024];
+        if (jkiv_find_dir(root, GLEAF[g], dir, sizeof dir, other, sizeof other) == 0) continue;
+        if (jk_fs_open_dir(dir) != 0) bad++;
+        if (pathf(p, sizeof p, "%s/plugins", dir) == 0 && jk_fs_is_dir(p) && jk_fs_open_dir(p) != 0) bad++;
+        if (pathf(p, sizeof p, "%s/Import/%s", root, GLEAF[g]) == 0 && jk_fs_is_dir(p) && jk_fs_open_dir(p) != 0) bad++;
+    }
+    if (root && pathf(p, sizeof p, "%s/Import", root) == 0 && jk_fs_is_dir(p) && jk_fs_open_dir(p) != 0) bad++;
+    if (logs && jk_fs_is_dir(logs) && jk_fs_open_dir(logs) != 0) bad++;
+    return bad;
 }
 
 /* ---- paths ------------------------------------------------------------------- */
@@ -1547,7 +1565,9 @@ static void press_home(JkivApp *a, uint32_t b)
     else if (b & JK_PAD_CROSS) {
         if (a->m.focus == JKIV_HOME_PLAY) {
             char why[300] = "";
-            if (jkiv_app_prepare_play(a, a->m.active, why, sizeof why) == 0) a->done = 1;
+            int pr = jkiv_app_prepare_play(a, a->m.active, why, sizeof why);
+            (void)jkiv_open_player_dirs(a->s->product_root, a->s->logs_dir);   /* r15: plugins/ may be new now */
+            if (pr == 0) a->done = 1;
         } else if (a->m.focus == JKIV_HOME_SETTINGS) { a->m.set_focus = 0; go(a, JKS_SETTINGS); }
         else { a->m.help_page = 0; go(a, JKS_HELP); }
     }
@@ -1613,6 +1633,7 @@ static void press_repair(JkivApp *a, uint32_t b)
         case JKIV_REP_REBUILD: (void)jkiv_app_rebuild_prefix(a, g); break;
         default: (void)jkiv_app_remove_changes(a, g); break;
         }
+        (void)jkiv_open_player_dirs(a->s->product_root, a->s->logs_dir);
         return;
     }
     if (b & JK_PAD_UP) a->m.repair_focus = wrap(a->m.repair_focus - 1, JKIV_REP_COUNT);
