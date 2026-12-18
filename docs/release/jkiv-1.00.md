@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 885,719,040 bytes |
-| PKG sha256 | `b06ff9668d25ee1bcad87b6a94da525d21c6071e02dff0857fca81854efb5ea4` |
-| Built from | launcher commit `162dae7` (internal build id `JKIV 1.00 r15`) |
-| `jkiv-files/release.txt` | `7ea1de456be1e0c5d048e9722920e6a3f5366e7fc6c0b2efeca72044464c9cac` (1709 files) |
-| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `fbe071d5…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
+| PKG sha256 | `956c68fdd6472f1e441e7c796d509bd4298e40d7b8143449f597cf03d4f6097b` |
+| Built from | launcher commit `df50afe` (internal build id `JKIV 1.00 r16`) |
+| `jkiv-files/release.txt` | `256d1850b4d8e3c9c3eb704d748e3de7dbbc8553175c7856bb706f4b11cefed3` (1709 files) |
+| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `49a70410…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
 
 How it was signed:
 - The owner signed `release.txt` himself, with the offline release key and his own passphrase.
@@ -34,3 +34,11 @@ The launcher made `/data/JKIV` and its folders as its own user with mode 755, so
 At start, after PLAY and after REPAIR the launcher now sets mode 777 on `/data/JKIV`, each game folder and its `plugins/`, `Import/` (and its per-game folders) and `Logs/`.
 Links are never followed, files are not touched, and `System/` stays the launcher's own.
 Against r14 only the launcher (`relocated_wine_app.prx`) and the release files differ.
+The r15 package (sha256 `b06ff966…`) is tagged `v1.00-r15`.
+
+## Update (internal r16): even frame delivery in the 60 entry
+
+In the 60 entry the native server's pacer only observed (`60o`), so frames of about 25 ms were shown for 16.7 and 33.3 ms in turn, and in light views the flip queue filled and drained in bursts. Players saw this as hiccups and short freezes, worst in water, open views and at the New Game start.
+The 60 entry now uses the holding pacer `DXVK_PS4_PACE=60v/4000/12/2/4/5000`: each frame is held to whole vblanks, 60 where the frame fits, otherwise an even 30.
+On the test console, even frame pairs rose from 23-85 % to 97-100 % in city, water and open views, and from about 500 bursts per minute to about 2 at the New Game start. The 30 entry is unchanged.
+Against r15 only `jkiv-files/engines/std-38/engine.ini`, the launcher (`relocated_wine_app.prx`, build id) and the release files differ.

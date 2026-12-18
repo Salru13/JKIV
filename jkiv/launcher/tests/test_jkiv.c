@@ -170,10 +170,10 @@ static void compose_limits(void)
                 CHECK(strlen(c.server_env) <= 259);
                 CHECK(!strcmp(c.vklift, "0x4cd"));
                 CHECK(!strcmp(c.flags, "diet scfast dskip"));
-                {   /* 30: the strict PACE + frame grid; 60: observe-only pacer, no grid */
+                {   /* 30: the strict PACE + frame grid; 60: hold pacer (r16), no grid */
                     const char *pace = strstr(c.server_env, "DXVK_PS4_PACE=");
                     CHECK(pace && !strstr(pace + 1, "DXVK_PS4_PACE="));
-                    CHECK(f ? !strncmp(pace, "DXVK_PS4_PACE=60o", 17) && (pace[17] == 0 || !isalnum((unsigned char)pace[17]))
+                    CHECK(f ? !strncmp(pace, "DXVK_PS4_PACE=60v/4000/12/2/4/5000", 34) && (pace[34] == 0 || !isalnum((unsigned char)pace[34]))
                                   : !strncmp(pace, "DXVK_PS4_PACE=60v/999/4/1/4/60000", 33));
                     int grid = 0;
                     for (int i = 0; i < c.nenv; i++) grid |= !strcmp(c.env[i].name, "VCFAST_FRAMEGRID");
@@ -204,7 +204,7 @@ static void compose_limits(void)
                 for (int i = 0; i < c.nenv; i++) race |= !strcmp(c.env[i].name, "DXVK_PS4_RACE_LOCK") && !strcmp(c.env[i].val, "0");
                 CHECK(race);
                 CHECK(!strcmp(c.conf, f ? "conf60" : "conf30"));
-                CHECK(strstr(c.server_env, f ? "DXVK_PS4_PACE=60o" : "DXVK_PS4_PACE=60v/999/4/1/4/60000") != NULL);
+                CHECK(strstr(c.server_env, f ? "DXVK_PS4_PACE=60v/4000/12/2/4/5000" : "DXVK_PS4_PACE=60v/999/4/1/4/60000") != NULL);
             }
     JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
     CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
@@ -294,7 +294,7 @@ static void play_flow(void)
     snprintf(p, sizeof p, "%s/engine/dxvk.conf", SYS);
     CHECK(file_has(p, "maxFrameRate = 60"));
     snprintf(p, sizeof p, "%s/prefixes/gtaiv/user.reg", SYS);
-    CHECK(file_has(p, "DXVK_PS4_PACE=60o") && file_has(p, "\"VCFAST_LOG\"=\"Z:\\\\") && !file_has(p, "DXVK_LOG_LEVEL\"=\"none"));
+    CHECK(file_has(p, "DXVK_PS4_PACE=60v/4000/12/2/4/5000") && file_has(p, "\"VCFAST_LOG\"=\"Z:\\\\") && !file_has(p, "DXVK_LOG_LEVEL\"=\"none"));
     snprintf(p, sizeof p, "%s/radvg.env", SYS);
     CHECK(file_has(p, "MESA_LOG_FILE=") && file_has(p, "/Logs/gtaiv/radv.log"));
     /* I1: logs on: the launcher log is Logs/launcher.log, never System/state */

@@ -139,13 +139,16 @@ env = VCFAST_SHADOW_SMALL=0.03125
 [fps30]
 conf = conf30
 
-; the 60 entry is a real uncapped 60 (owner 2026-12-10 23:55): zero holding limiters.
-; pacer2 observe-only (60o never holds) replaces the 30 PACE token inside SERVER_ENV, so it is the only PACE value
-; (as a profile line it would be the 6th with SHOW FPS); maxFrameRate 60 (conf60) is the cap, no vcfast frame grid,
-; FusionFix FpsLimitPreset = 2 (Off) at PLAY, RACE_LOCK=0 from [common].
+; the 60 entry: 60 where the frame fits, otherwise an even 30 (r16, owner 2026-12-17: smoothness first, no FPS target).
+; r15 had pacer2 observe-only (60o, never holds): ~25 ms frames shown 16.7/33.3 alternately (42-77 % uneven pairs) and
+; flip-queue bursts (500+/min at the New Game start). The hold pacer 60v/4000/12/2/4/5000 holds each frame to whole
+; vblanks: 97-100 % even pairs in city, water, open views and New Game start on .238 (smooth-20261218 runs, arm C).
+; It replaces the 30 PACE token inside SERVER_ENV, so it is the only PACE value (as a profile line it would be the 6th
+; with SHOW FPS); maxFrameRate 60 (conf60) is the cap, no vcfast frame grid, FusionFix FpsLimitPreset = 2 (Off) at PLAY,
+; RACE_LOCK=0 from [common].
 [fps60]
 conf = conf60
-senv = DXVK_PS4_PACE=60o
+senv = DXVK_PS4_PACE=60v/4000/12/2/4/5000
 unset = VCFAST_FRAMEGRID
 
 [hud.on]
