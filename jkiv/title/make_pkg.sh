@@ -46,7 +46,7 @@ RT_NTDLL_SHA="${JK_RT_NTDLL_SHA:-015d7de946cd84b6317aec5637b29dc95ad926de8004079
 RT_WINESERVER_SHA="${JK_RT_WINESERVER_SHA:-447980187fa0b1e4230d23c625e4261c494b88cab499deeb6b8b9bfac988be03}"
 # the build name the title must carry (build_title.sh JK_BUILD): a title built for another round fails
 BUILD_WANT="JKIV 1.00${JK_BUILD:+ $JK_BUILD}"
-[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r17}" ] || die_early=1
+[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r18}" ] || die_early=1
 VULKAN="${JK_VULKAN_PRX:-$MAIN/.claude/worktrees/dreamy-joliot-48e64e/evidence/runtime/vulkan/libvulkan-s36pgo-r2-1f3693c2-prod.prx}"
 SERVER="${JK_SERVER_PRX:-$MAIN/evidence/engine/jkiv-prod/dxvknative-clean-040b55db.prx}"
 CLIENT="${JK_CLIENT:-$MAIN/evidence/clients/d3d9-0271c3ce.dll}"
@@ -70,7 +70,7 @@ export LD_LIBRARY_PATH="${JK_OPENSSL11_LIB:-$HOME/.cache/orbis-ports/openssl11/l
 
 say() { printf '== %s\n' "$*"; }
 die() { echo "make_pkg: $*" >&2; exit 1; }
-[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r17} (set JK_BUILD_PIN for another round)"
+[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r18} (set JK_BUILD_PIN for another round)"
 STEP="${JK_STEP:-}"
 [ "$STEP" = A ] || [ "$STEP" = B ] || die "set JK_STEP=A (stage + release.txt, then stop for the owner's signature) or JK_STEP=B (verify release.sig + pack)"
 [ -f "$OUT/reloc-build/eboot.bin" ] || die "run build_title.sh first"

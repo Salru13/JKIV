@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 888,602,624 bytes |
-| PKG sha256 | `a95f8148b715ca11a6392a98d2bc1c413ceab2c534cde980ce6f3e228987266f` |
-| Built from | launcher commit `30495f6` (internal build id `JKIV 1.00 r17`) |
-| `jkiv-files/release.txt` | `d26464850c1eb84c92518adb625ad81b252f2fab78e36abaf7507261831ba175` (1712 files) |
-| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `3cb6f7a1…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
+| PKG sha256 | `9a2b7d82c78ed7076f1e1286be523e926ef96aa95617a508a052051877668ff2` |
+| Built from | launcher commit `ffbb2be` (internal build id `JKIV 1.00 r18`) |
+| `jkiv-files/release.txt` | `77d50cf1cd312edd59508c641fc7c679c55c7f71b517e18c69c7a34cd09a74bc` (1712 files) |
+| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `f9808916…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
 
 How it was signed:
 - The owner signed `release.txt` himself, with the offline release key and his own passphrase.
@@ -54,3 +54,9 @@ Against r15 only `jkiv-files/engines/std-38/engine.ini`, the launcher (`relocate
 - **Plugin warning**: plugins that crash on the PS4 (ScriptHook, ZMenuIV, discord_rpc, .NET plugins) are listed on the home screen.
 Against r16: the launcher (`relocated_wine_app.prx`), `jkiv-files/engines/std-38/` (engine.ini, vcfast-iv.asi 126f8fe3, vcfast-vc.asi a4ff9abd, new xlive.dll f8a9852c, XLivelessAddon.asi 97a750da, XLivelessAddon.ini f4bf6e40), the licences, `docs/README.md` and the release files. Client, server, Wine runtime, Vulkan driver and FusionFix are unchanged.
 The r16 package (sha256 `956c68fd…`) is tagged `v1.00-r16`.
+
+## Update (internal r18): calmer home screen
+
+The home screen no longer lists plugins in red: plugins that only sit in the folder do no harm, and the known crashers are set aside at PLAY by themselves (GAME FOLDER shows what was set aside, as plain information). The FusionFix page no longer says an ASI loader is missing when JKIV lays it on at PLAY.
+Against r17 only the launcher (`relocated_wine_app.prx`), `docs/README.md` and the release files differ.
+The r17 package (sha256 `a95f8148…`) is tagged `v1.00-r17`.

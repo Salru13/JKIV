@@ -28,10 +28,6 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
   VolumetricLights.asi, V-Handling.asi, ScriptHook.dll, ScriptHookHook.dll and bass.dll. PLAY moves them (never deletes them) to
   `/data/JKIV/System/backup/<game>/set-aside/` and says which; SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back.
   IVTweaker.asi (VC needs it), ZolikaPatch, XLivelessAddon and FusionFix stay.
-- Plugins that load extra system DLLs crash on PS4 later in the game (ScriptHook.dll, ScriptHookHook.dll, ZMenuIV.asi,
-  discord_rpc.asi, ScriptHookDotNet and `*.net.dll` plugins). When the game folder, `plugins/` or `scripts/` holds one,
-  the home screen says so in red: "Not supported on PS4, set aside at PLAY: ..." for the ones PLAY moves aside (list
-  above), "May crash on PS4: remove ..." for the others, which JKIV does not remove for you.
 
 ## Install
 

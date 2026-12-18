@@ -176,17 +176,9 @@ static void draw_home(JkFrame *f, const JkivModel *m)
     chrome(f, m, "\xE2\x97\x80\xE2\x96\xB6 Game   \xE2\x96\xB2\xE2\x96\xBC Choose   " JK_K_CROSS " Open   " JK_K_SQUARE " Rescan");
     panel(f, m, JKIV_GTAIV);
     panel(f, m, JKIV_VC);
-    /* r17: one warning line for the chosen game in place of the line below (GAME FOLDER lists them all): plugins to
-     * remove, then another ASI loader, then the plugins set aside at the next PLAY */
+    /* r18 (owner): no plugin warnings on the home screen; PLAY sets known crashers and a second loader aside by itself */
     const JkivGameView *av = &m->g[m->active];
-    char w[320];
-    w[0] = 0;
-    if (av->plugins_warn[0]) snprintf(w, sizeof w, JK_S_CHIP_PLUGINS, av->plugins_warn);
-    else if (av->other_loader[0]) snprintf(w, sizeof w, JK_S_CHIP_OTHER_UAL, av->other_loader);
-    else if (av->aside_warn[0]) snprintf(w, sizeof w, JK_S_CHIP_ASIDE, av->aside_warn);
-    if (w[0]) {
-        wrap_text(f, JK_FONT_HINT, X0, PANEL_Y + PANEL_H + 18, X1 - X0, w, JK_RGB_RED_TEXT);
-    } else if (m->active == JKIV_GTAIV && av->exe.state == JKIV_EXE_OK && !av->exe.recommended) {   /* r17: information only */
+    if (m->active == JKIV_GTAIV && av->exe.state == JKIV_EXE_OK && !av->exe.recommended) {   /* r17: information only */
         wrap_text(f, JK_FONT_HINT, X0, PANEL_Y + PANEL_H + 18, X1 - X0, JK_S_NOTE_VERSION, JK_RGB_CHALK);
     } else {
         wrap_text(f, JK_FONT_HINT, X0, PANEL_Y + PANEL_H + 18, X1 - X0, JK_S_REC_LINE, JK_RGB_SMOKE);
@@ -274,7 +266,7 @@ static void draw_ff(JkFrame *f, const JkivModel *m)
     const char *body = v->ff == JKIV_FF_JKIV ? JK_S_FF_BODY_JKIV : v->ff == JKIV_FF_YOURS ? JK_S_FF_BODY_YOURS : JK_S_FF_BODY_NONE;
     int y = wrap_text(f, JK_FONT_BODY, X0, 350, 1400, body, JK_RGB_CHALK);
     if (!v->ff_shipped) y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1400, JK_S_FF_NOT_SHIPPED, JK_RGB_SMOKE);
-    if (v->no_asi_loader) y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1400, JK_S_FF_NEED_LOADER, JK_RGB_RED_TEXT);
+    if (v->no_asi_loader && !v->loader_put) y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1400, JK_S_FF_NEED_LOADER, JK_RGB_RED_TEXT);
     row(f, y + 50, m->ff_focus == 0, side_rgb(m->active), JK_S_FF_USE_JKIV, NULL, m->siren);
     row(f, y + 136, m->ff_focus == 1, side_rgb(m->active), JK_S_FF_USE_MINE, NULL, m->siren);
 }
@@ -301,17 +293,15 @@ static void draw_folder(JkFrame *f, const JkivModel *m)
     }
     if (m->active == JKIV_GTAIV && v->exe.state == JKIV_EXE_OK && !v->exe.recommended) y = wrap_text(f, JK_FONT_BODY, X0, y, 1500, JK_S_NOTE_VERSION, JK_RGB_CHALK);
     if (m->active == JKIV_GTAIV && v->iv_req) y = wrap_text(f, JK_FONT_BODY, X0, y, 1500, JK_S_E211, JK_RGB_RED_TEXT);
-    if (v->plugins_warn[0]) {   /* r17: a warning only; JKIV moves nothing for it */
-        snprintf(t, sizeof t, JK_S_CHIP_PLUGINS, v->plugins_warn);
-        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_RED_TEXT);
-    }
+    /* r18 (owner): no "may crash" list (files that are only present do no harm); what PLAY sets aside by itself is
+     * shown as plain information */
     if (v->aside_warn[0]) {     /* r14 moves these at PLAY */
         snprintf(t, sizeof t, JK_S_CHIP_ASIDE, v->aside_warn);
-        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_RED_TEXT);
+        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_SMOKE);
     }
     if (v->other_loader[0]) {
         snprintf(t, sizeof t, JK_S_CHIP_OTHER_UAL, v->other_loader);
-        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_RED_TEXT);
+        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_SMOKE);
     }
     if (v->set_aside > 0) {
         snprintf(t, sizeof t, JK_S_ASIDE_FOLDER, v->set_aside, v->set_aside == 1 ? "" : "s", m->active == JKIV_GTAIV ? "gtaiv" : "vc");

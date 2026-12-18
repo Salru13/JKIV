@@ -1381,7 +1381,7 @@ static void r17_asi_loader_install(void)
     {
         char w[200], d[300], nm[64];
         snprintf(w, sizeof w, JK_S_CHIP_OTHER_UAL, "version.dll");
-        CHECK(!strcmp(w, "Another ASI loader found (version.dll): ASIs may load twice"));
+        CHECK(!strcmp(w, "Second ASI loader set aside at PLAY: version.dll"));
         tmp_dir(d, sizeof d);
         tmp_put(d, "xlive.dll", "MZ IsUltimateASILoader\n");   /* xlive.dll itself is never "another" */
         CHECK(jkiv_other_ual(d, ~0u, nm, sizeof nm) == 0 && !nm[0]);
@@ -1788,7 +1788,7 @@ static void r17_plugin_warning(void)
     {
         char t2[400];
         snprintf(t2, sizeof t2, JK_S_CHIP_ASIDE, a.m.g[0].aside_warn);
-        CHECK(strstr(t2, "Not supported on PS4, set aside at PLAY: ") == t2);
+        CHECK(strstr(t2, "Set aside at PLAY (not used on PS4): ") == t2);
     }
     CHECK(jkiv_plugin_check(dir, buf, sizeof buf, NULL) == 4);
     char w[400];

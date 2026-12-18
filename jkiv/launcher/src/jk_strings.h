@@ -40,8 +40,8 @@
 #define JK_S_CHIP_CE "not supported"
 /* r17: plugins known to crash on PS4 that stay in the game folder (JKIV never moves or deletes them for this check) */
 #define JK_S_CHIP_PLUGINS "May crash on PS4: remove %s"
-#define JK_S_CHIP_ASIDE "Not supported on PS4, set aside at PLAY: %s"
-#define JK_S_CHIP_OTHER_UAL "Another ASI loader found (%s): ASIs may load twice"
+#define JK_S_CHIP_ASIDE "Set aside at PLAY (not used on PS4): %s"
+#define JK_S_CHIP_OTHER_UAL "Second ASI loader set aside at PLAY: %s"
 #define JK_S_CHIP_READY "Ready"
 #define JK_S_CHIP_INSTALL "Install needed"
 #define JK_S_CHIP_UPDATE "Update needed"
