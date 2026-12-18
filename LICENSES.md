@@ -12,13 +12,14 @@ This page lists what ships inside the JKIV PKG and under which licence, what JKI
 | Wine 11.17 for the PS4 with the JKIV runtime changes | `sce_module/*.prx`, `win/` | LGPL-2.1-or-later |
 | Mesa / RADV | `sce_module/libvulkan.prx` | MIT |
 | FusionFix 4.0.5 | `jkiv-files/fusionfix/` (unmodified) | GPL-3.0 |
+| Ultimate ASI Loader (ThirteenAG) | `jkiv-files/engines/std-38/xlive.dll` (unmodified; contains an embedded Bink DLL by RAD Game Tools as distributed upstream) | MIT, see `LICENSES/UltimateASILoader-MIT.txt` |
+| XLivelessAddon (ThirteenAG) | `jkiv-files/engines/std-38/XLivelessAddon.asi` + `.ini` (unmodified) | No licence text published; included by the JKIV owner's decision |
 | Ubuntu font | inside the title | Ubuntu Font Licence 1.0 |
 
 ## 2. What JKIV does not ship
 
 - **Grand Theft Auto IV** and any Rockstar file: you use your own copy.
 - **Vice City Nextgen** and **VCANGE**: you apply them to your own GTA IV 1.0.8.0 copy.
-- **Ultimate ASI Loader** (`xlive.dll`): part of your own Vice City Nextgen setup.
 
 ## 3. JKIV's own code
 

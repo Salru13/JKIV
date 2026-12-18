@@ -11,7 +11,8 @@
  *   [cap]     fps30, fps60, fps_hud, logs = 0|1   (0 hides that row)
  *   [component] <name> = <file in the set dir> <sha256>    (client, vcfast.iv, vcfast.vc, conf30, conf60 ...)
  *   [common], [game.<g>], [tier.<g>]   (tier = the recommended 1.0.8.0 image only),
- *   [fps30], [fps60], [game.<g>.fps30], [game.<g>.fps60], [hud.on], [hud.off], [logs.on], [logs.off]
+ *   [fps30], [fps60], [game.<g>.fps30], [game.<g>.fps60], [hud.on], [hud.off], [cheats.on],
+ *        [logs.on], [logs.off]
  *        penv = NAME=VALUE    a profile "env =" line (at most 5 after merging)
  *        env  = NAME=VALUE    the prefix's HKCU\Environment
  *        senv = NAME=VALUE    one part of DXVK_PS4_SERVER_ENV (<= 259 chars joined)
@@ -55,6 +56,7 @@ typedef struct JkivEngine {
     char dir[512];
     char id[40], name[64], abi[40], sep[8];
     int cap_fps30, cap_fps60, cap_hud, cap_logs;
+    int cap_asi_loader, cap_cheats;   /* r17: [cap] asi_loader (install UAL as xlive.dll), cheats (the SETTINGS row) */
     JkivLine *lines;
     int n;
 } JkivEngine;
@@ -75,6 +77,7 @@ typedef struct JkivComposeIn {
     int fps60, hud, logs;
     const char *sys;           /* /data/JKIV/System */
     const char *logs_root;     /* /data/JKIV/Logs */
+    int cheats;                /* r17: 1 = [cheats.on] applies (SETTINGS > CHEAT MENU) */
 } JkivComposeIn;
 
 typedef struct JkivCompose {

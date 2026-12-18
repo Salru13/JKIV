@@ -1,6 +1,6 @@
 # JKIV 1.00
 
-Play your own PC copy of **GTA IV** (left side) and **Vice City Nextgen** (right side) on a PS4 with GoldHEN.
+Play your own PC copy of **GTA IV 1.0.8.0** (left side) and **Vice City Nextgen** (right side) on a PS4 with GoldHEN.
 JKIV is a fan project, not made by or affiliated with the publisher of the games; it contains no game files.
 Use only copies you own. The official release is at github.com/Salru13/JKIV: its launcher shows
 "Official Build by XxXJoker13XxX" top right. Any other copy shows "Unofficial build", and SETTINGS > ABOUT says why.
@@ -8,15 +8,30 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
 ## You need
 
 - A PS4 with **GoldHEN** running, and a way to copy files to it (GoldHEN's FTP server or a USB drive).
-- **Left:** your GTA IV PC folder. Every version starts; **1.0.8.0** is the tested, recommended version and gets
-  the extra patches. Other versions (also the Complete Edition) run with the general patches.
+- **Left:** your **GTA IV 1.0.8.0** PC folder: the tested version, with the extra patches. Older 1.0.x versions start
+  with the general patches. JKIV is made for GTA IV 1.0.8.0: other versions (e.g. the **Complete Edition**) are
+  not supported, but PLAY never blocks them; the home screen says so. GTA IV 1.0.8.0 needs an ASI loader (`xlive.dll`) and XLivelessAddon
+  (`plugins/XLivelessAddon.asi` + `.ini`): PLAY lays JKIV's copies on (Ultimate ASI Loader as `xlive.dll`, XLivelessAddon with
+  the stock VCANGE ini), like the extra patches: a different file of yours is backed up under `/data/JKIV/System/backup/`
+  first, and REMOVE JKIV PATCHES puts it back exactly (this includes an older XLiveless `xlive.dll`, which UAL
+  replaces). Your own `XLivelessAddon.ini` is kept. A second Ultimate ASI Loader under another name the game loads
+  (e.g. `dinput8.dll`, `version.dll`) would load every plugin twice: PLAY sets it aside, REMOVE JKIV PATCHES puts it
+  back. The first time XLivelessAddon goes in, your saves from the Windows side are copied into `Profiles/` (the
+  originals stay). JKIV's FusionFix is laid on the same way at PLAY (SETTINGS > FUSIONFIX > USE MINE keeps yours);
+  your `GTAIV.EFLC.FusionFix.cfg` settings stay. With XLivelessAddon, GTA IV keeps its saves in the game folder under `Profiles/`, and
+  imported saves go there too.
 - **Right:** a GTA IV **1.0.8.0** folder with **Vice City Nextgen** and **VCANGE 7.0.1** applied (run its cleanup
-  first). It needs the ASI loader (`xlive.dll`) and the `update` folder.
+  first). It needs the `update` folder; PLAY lays JKIV's ASI loader (`xlive.dll`) and XLivelessAddon on (the pack's
+  copies are the same files; a different one is backed up first and REMOVE JKIV PATCHES puts it back).
   Some plugins of the full pack do not run on PS4 and stop the game before its first picture: IVSDKDotNet.asi (in the
   game folder) and, in `plugins/`, discord_rpc.asi, libssp-0.dll, ZMenuIV.asi, GTAIV.XboxRainDroplets.asi,
   VolumetricLights.asi, V-Handling.asi, ScriptHook.dll, ScriptHookHook.dll and bass.dll. PLAY moves them (never deletes them) to
   `/data/JKIV/System/backup/<game>/set-aside/` and says which; SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back.
   IVTweaker.asi (VC needs it), ZolikaPatch, XLivelessAddon and FusionFix stay.
+- Plugins that load extra system DLLs crash on PS4 later in the game (ScriptHook.dll, ScriptHookHook.dll, ZMenuIV.asi,
+  discord_rpc.asi, ScriptHookDotNet and `*.net.dll` plugins). When the game folder, `plugins/` or `scripts/` holds one,
+  the home screen says so in red: "Not supported on PS4, set aside at PLAY: ..." for the ones PLAY moves aside (list
+  above), "May crash on PS4: remove ..." for the others, which JKIV does not remove for you.
 
 ## Install
 
@@ -39,9 +54,11 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
 
 ## Settings (per game)
 
+Frame pacing: 60 where possible, otherwise an even 30 (automatic). There is no frame rate choice.
+
 | Setting | What it does |
 |---|---|
-| FRAME RATE | **Up to 60 FPS** (the default: as fast as the PS4 allows, up to 60) or **30 FPS lock** (a steady 30) |
+| CHEAT MENU (L3+R3) | the JKIV Cheat Menu in both games (press L3 and R3 together while you play); **off** by default |
 | SHOW FPS / MS | the frame rate and frame time in the top right corner |
 | FUSIONFIX | use JKIV's FusionFix or keep your own; JKIV sets the FusionFix frame limit to Off at PLAY (JKIV paces the game) |
 | LOGS & SUPPORT | turn logs on, clear them, or save a support bundle (`/data/JKIV/Logs/support/`, and a USB drive if one is in) |
@@ -63,7 +80,8 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
 - **Game not found:** check the folder name and that `GTAIV.exe` is directly in it. Two folders with the same name
   in other letter case (`GTAIV` and `gtaiv`): keep one.
 - **The game didn't start:** turn on logs in LOGS & SUPPORT, start once more, then save a support bundle and send it.
-- What JKIV changes in your game folder: `vcfast.asi` (the extra patches, 1.0.8.0 only), JKIV's FusionFix files when
+- What JKIV changes in your game folder: `vcfast.asi` (the extra patches, 1.0.8.0 only), `xlive.dll` and
+  `plugins/XLivelessAddon.asi` + `.ini` (1.0.8.0 only), JKIV's FusionFix files when
   you choose them, two FusionFix settings at PLAY (`FpsLimitPreset` = Off and `GraphicsAPI` = 0, the D3D9 path), and
   the saves you import. Anything it replaces is backed up under `/data/JKIV/System/backup/` first; SETTINGS > RE-PATCH >
   REMOVE JKIV PATCHES puts your own files back.

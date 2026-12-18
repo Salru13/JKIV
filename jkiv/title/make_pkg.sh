@@ -28,7 +28,7 @@
 # The owner signs release.txt; no script here ever holds or uses the private key.
 #
 # Inputs (env overrides): JK_MAIN_REPO (the main checkout, read only), JK_RT_DIR (jkiv-wine-3, pinned: runtime.lst +
-# ntdll + wineserver; another runtime needs JK_RT_LST_SHA/JK_RT_NTDLL_SHA/JK_RT_WINESERVER_SHA), JK_BUILD (r15, pinned),
+# ntdll + wineserver; another runtime needs JK_RT_LST_SHA/JK_RT_NTDLL_SHA/JK_RT_WINESERVER_SHA), JK_BUILD (r17, pinned),
 # JK_VULKAN_PRX, JK_SERVER_PRX + JK_SERVER_SHA, JK_CLIENT + JK_CLIENT_SHA (the pin; a new file needs its full sha), JK_VCFAST_VC, JK_VCFAST_IV.
 # Output: $JK_TITLE_OUT/package/IV0000-JKIV00001_00-JKIV000000000001.pkg
 set -euo pipefail
@@ -46,12 +46,19 @@ RT_NTDLL_SHA="${JK_RT_NTDLL_SHA:-015d7de946cd84b6317aec5637b29dc95ad926de8004079
 RT_WINESERVER_SHA="${JK_RT_WINESERVER_SHA:-447980187fa0b1e4230d23c625e4261c494b88cab499deeb6b8b9bfac988be03}"
 # the build name the title must carry (build_title.sh JK_BUILD): a title built for another round fails
 BUILD_WANT="JKIV 1.00${JK_BUILD:+ $JK_BUILD}"
-[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r16}" ] || die_early=1
+[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r17}" ] || die_early=1
 VULKAN="${JK_VULKAN_PRX:-$MAIN/.claude/worktrees/dreamy-joliot-48e64e/evidence/runtime/vulkan/libvulkan-s36pgo-r2-1f3693c2-prod.prx}"
 SERVER="${JK_SERVER_PRX:-$MAIN/evidence/engine/jkiv-prod/dxvknative-clean-040b55db.prx}"
 CLIENT="${JK_CLIENT:-$MAIN/evidence/clients/d3d9-0271c3ce.dll}"
-VCFAST_VC="${JK_VCFAST_VC:-$MAIN/evidence/vcfast/vcfast-prod-f2f7da82.asi}"
-VCFAST_IV="${JK_VCFAST_IV:-$MAIN/evidence/vcfast/vcfast-prod-63e1d502.asi}"
+# r17 release asi pair (menu v2 + tail knobs + film knob, prod build; replaces r16 f2f7da82 / 63e1d502)
+VCFAST_VC="${JK_VCFAST_VC:-$MAIN/evidence/vcfast/vcfast-r17-vc-a4ff9abd.asi}"
+VCFAST_IV="${JK_VCFAST_IV:-$MAIN/evidence/vcfast/vcfast-r17-iv-126f8fe3.asi}"
+# r17: Ultimate ASI Loader (ThirteenAG, MIT) as xlive.dll, put into a GTA IV 1.0.8.0 folder without a loader
+ASI_LOADER="${JK_ASI_LOADER:-$MAIN/evidence/vcange/plugins-x/xlive.dll}"
+# r17 (owner 2026-12-18): XLivelessAddon (ThirteenAG, no licence text published; shipped by the owner's decision) + the
+# stock VCANGE 7.0.1 ini, put into plugins/ of a GTA IV 1.0.8.0 folder that has none (UAL alone does not start 1.0.8.0)
+XLIVELESS="${JK_XLIVELESS:-$MAIN/evidence/vcange/plugins-x/XLivelessAddon.asi}"
+XLIVELESS_INI="${JK_XLIVELESS_INI:-$MAIN/evidence/vcange/pack-top/XLivelessAddon.ini}"
 SEED_PREFIX="${JK_SEED_PREFIX:-$B/jk4speed-title-r4/seed-src}"   # a clean Wine prefix (user prospero), only read
 ENGINE_SET=std-38
 TITLE_ID="${TITLE_ID:-JKIV00001}"
@@ -63,7 +70,7 @@ export LD_LIBRARY_PATH="${JK_OPENSSL11_LIB:-$HOME/.cache/orbis-ports/openssl11/l
 
 say() { printf '== %s\n' "$*"; }
 die() { echo "make_pkg: $*" >&2; exit 1; }
-[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r16} (set JK_BUILD_PIN for another round)"
+[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r17} (set JK_BUILD_PIN for another round)"
 STEP="${JK_STEP:-}"
 [ "$STEP" = A ] || [ "$STEP" = B ] || die "set JK_STEP=A (stage + release.txt, then stop for the owner's signature) or JK_STEP=B (verify release.sig + pack)"
 [ -f "$OUT/reloc-build/eboot.bin" ] || die "run build_title.sh first"
@@ -117,8 +124,11 @@ if [ "$STEP" = A ]; then
 
 say "pinned inputs"
 pin client "$CLIENT" "${JK_CLIENT_SHA:-0271c3ce96804d44b99b036466c3a01453b1cd96fef0a29063556438a4664763}"
-pin vcfast.vc "$VCFAST_VC" f2f7da821f7e0976df2e9fe7ebaa7a41ebfd9706c0babce0859700a72241f0ef
-pin vcfast.iv "$VCFAST_IV" 63e1d502445820c923ed90ed94144b26ba92ce23713a74ead4e189e84a97d911
+pin vcfast.vc "$VCFAST_VC" a4ff9abd604e35c06150f3e2e1b6b7ff2801033917bd3835f35c6d35bf4148bd
+pin vcfast.iv "$VCFAST_IV" 126f8fe3683fa06d6872deb9dc01c9e0a7c81a243dc7c2603ab4c56c705b8f91
+pin asi_loader "$ASI_LOADER" f8a9852c0a26e356b095661f6b85079f6f95098558f5c3453d9a96fc8cceb28e
+pin xliveless "$XLIVELESS" 97a750dad9129fbd37233bdf0e5f574098f90776ebb00c68214d2f87084f891d
+pin xliveless_ini "$XLIVELESS_INI" f4bf6e406b551dc8970fe9b54460eb1f1edb3d77727b8246ecf953d37e0085c4
 pin server "$SERVER" "${JK_SERVER_SHA:-040b55db77eccbdb019c1dff38bd4378d5c843b5738e8690435e7ecbfbd4902c}"
 pin vulkan "$VULKAN" df49c368
 pin runtime.lst "$RT/runtime.lst" "$RT_LST_SHA"
@@ -136,7 +146,8 @@ pin relocated_wine_app.prx "$OUT/reloc-build/prx/relocated_wine_app.prx" ""
 
 say "engine set $ENGINE_SET"
 python3 -I "$jkiv/engines/make_engine_set.py" "$jkiv/engines/$ENGINE_SET" "$STAGE/jkiv-files/engines/$ENGINE_SET" \
-    d3d9.dll="$CLIENT" vcfast-vc.asi="$VCFAST_VC" vcfast-iv.asi="$VCFAST_IV"
+    d3d9.dll="$CLIENT" vcfast-vc.asi="$VCFAST_VC" vcfast-iv.asi="$VCFAST_IV" xlive.dll="$ASI_LOADER" \
+    XLivelessAddon.asi="$XLIVELESS" XLivelessAddon.ini="$XLIVELESS_INI"
 printf '[engines]\ndefault = %s\n' "$ENGINE_SET" > "$STAGE/jkiv-files/engines/engines.ini"
 rm -f "$STAGE/jkiv-files/engines/$ENGINE_SET/engine.ini.in"
 mkdir -p "$STAGE/jkiv-files/about"
@@ -266,7 +277,7 @@ cp "$launcher/assets/font/LICENCE.txt" "$STAGE/licenses/UbuntuFont-LICENCE.txt"
 cp "$here"/licenses/*.txt "$STAGE/licenses/"
 # every licence the package needs (checklist B-7) and the player README: missing = no package
 for f in Wine-LGPL-2.1.txt DXVK-zlib.txt Mesa-MIT.txt Runtime-SOURCE.txt FusionFix-GPL-3.0.txt FusionFix-SOURCE.txt \
-         UbuntuFont-LICENCE.txt Decoders-NOTICE.txt; do
+         UbuntuFont-LICENCE.txt Decoders-NOTICE.txt UltimateASILoader-MIT.txt; do
     [ -s "$STAGE/licenses/$f" ] || die "missing licence text licenses/$f"
 done
 grep -q "GNU LESSER GENERAL PUBLIC LICENSE" "$STAGE/licenses/Wine-LGPL-2.1.txt" || die "Wine-LGPL-2.1.txt is not the LGPL text"
@@ -279,7 +290,7 @@ cp "$here/../../docs/launcher/JKIV-README-player.md" "$STAGE/docs/README.md" \
 # no game file: only our engine set may carry .asi/.dll outside win/ and sce_module/
 cut -f1 "$LIST" | grep -v -E '^win/|^sce_module/|^eboot\.bin$' | grep -i -E '\.(exe|rpf|img|wtd|asi|dll)$' \
     | grep -v -E '^jkiv-files/fusionfix/(gtaiv|vc)/' \
-    | grep -v -x -E "jkiv-files/engines/$ENGINE_SET/(d3d9\.dll|vcfast-(vc|iv)\.asi)" && die "a game or mod file is in the list" || true
+    | grep -v -x -E "jkiv-files/engines/$ENGINE_SET/(d3d9\.dll|xlive\.dll|XLivelessAddon\.asi|vcfast-(vc|iv)\.asi)" && die "a game or mod file is in the list" || true
 [ "$(cut -f1 "$LIST" | sort | uniq -d | wc -l)" = 0 ] || die "a path is listed twice: $(cut -f1 "$LIST" | sort | uniq -d | head -3)"
 
 # owner (clean prod PKG): no other-project or build-host word (blur, jk4speed, jkflow, nfsmw, prospero, codex_scratch,

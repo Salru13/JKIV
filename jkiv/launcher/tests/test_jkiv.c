@@ -86,14 +86,18 @@ static void make_package(void)
     tmp_put(src, "d3d9.dll", "client 8b6ab5d1 stand-in\n");
     tmp_put(src, "vcfast-vc.asi", "vcfast vc stand-in\n");
     tmp_put(src, "vcfast-iv.asi", "vcfast iv stand-in\n");
+    tmp_put(src, "xlive.dll", "ual stand-in\n");
+    tmp_put(src, "XLivelessAddon.asi", "xla stand-in\n");
+    tmp_put(src, "XLivelessAddon.ini", "[MAIN]\nCustomSavePath = \"Profiles\"\n");
     tmp_put(src, "dxvk30.conf", "[GTAIV.exe]\nd3d9.maxFrameRate = 30\n");
     tmp_put(src, "dxvk60.conf", "[GTAIV.exe]\nd3d9.maxFrameRate = 60\n");
     tmp_put(FILES, "engines/engines.ini", "[engines]\ndefault = std-38\n");
     snprintf(cmd, sizeof cmd,
-             "python3 -I %s/../engines/make_engine_set.py %s/../engines/std-38 %s/engines/std-38 "
+             "JK_TEST_UNPINNED=1 python3 -I %s/../engines/make_engine_set.py %s/../engines/std-38 %s/engines/std-38 "
              "d3d9.dll=%s/d3d9.dll vcfast-vc.asi=%s/vcfast-vc.asi vcfast-iv.asi=%s/vcfast-iv.asi "
-             "dxvk30.conf=%s/dxvk30.conf dxvk60.conf=%s/dxvk60.conf >/dev/null",
-             JK_ROOT_DIR, JK_ROOT_DIR, FILES, src, src, src, src, src);
+             "dxvk30.conf=%s/dxvk30.conf dxvk60.conf=%s/dxvk60.conf xlive.dll=%s/xlive.dll "
+             "XLivelessAddon.asi=%s/XLivelessAddon.asi XLivelessAddon.ini=%s/XLivelessAddon.ini >/dev/null",
+             JK_ROOT_DIR, JK_ROOT_DIR, FILES, src, src, src, src, src, src, src, src);
     if (system(cmd) != 0) { fprintf(stderr, "make_engine_set failed\n"); exit(2); }
     /* the seed: three folders and user.reg */
     char sha[65], rel[128], idx[1024], seed[400];
@@ -159,12 +163,13 @@ static void compose_limits(void)
     char set[400], why[300] = "";
     snprintf(set, sizeof set, "%s/engines/std-38", FILES);
     CHECK(jkiv_engine_load(set, &e, why, sizeof why) == 0);
-    CHECK(!strcmp(e.id, "std-38") && e.cap_fps30 && e.cap_fps60 && e.cap_hud && e.cap_logs);
+    CHECK(!strcmp(e.id, "std-38") && !e.cap_fps30 && e.cap_fps60 && e.cap_hud && e.cap_logs);   /* r17: one frame mode */
+    CHECK(e.cap_asi_loader && e.cap_cheats);
     static JkivCompose c;
     for (int g = 0; g < 2; g++)
         for (int f = 0; f < 2; f++)
             for (int l = 0; l < 4; l++) {
-                JkivComposeIn in = { g ? "vc" : "gtaiv", 1, f, l >> 1, l & 1, "/data/JKIV/System", "/data/JKIV/Logs" };
+                JkivComposeIn in = { g ? "vc" : "gtaiv", 1, f, l >> 1, l & 1, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
                 CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
                 CHECK(c.npenv <= 5);
                 CHECK(strlen(c.server_env) <= 259);
@@ -206,13 +211,13 @@ static void compose_limits(void)
                 CHECK(!strcmp(c.conf, f ? "conf60" : "conf30"));
                 CHECK(strstr(c.server_env, f ? "DXVK_PS4_PACE=60v/4000/12/2/4/5000" : "DXVK_PS4_PACE=60v/999/4/1/4/60000") != NULL);
             }
-    JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
     CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
     CHECK(strlen(c.server_env) == 223);      /* the v37 SERVER_ENV, byte for byte */
     int popcap = 0, dedup = 0;
     for (int i = 0; i < c.nenv; i++) { if (!strcmp(c.env[i].name, "VCFAST_POPCAP")) popcap = 1; if (!strcmp(c.env[i].name, "VCFAST_DEDUP")) dedup = 1; }
     CHECK(popcap && dedup);                  /* POPCAP on GTA IV too (night campaign: car spikes 13 -> 1) */
-    JkivComposeIn gen = { "gtaiv", 0, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    JkivComposeIn gen = { "gtaiv", 0, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
     CHECK(jkiv_compose(&e, &gen, &c, why, sizeof why) == 0);
     dedup = 0;
     for (int i = 0; i < c.nenv; i++) if (!strncmp(c.env[i].name, "VCFAST_", 7)) dedup = 1;
@@ -229,7 +234,7 @@ static void compose_limits(void)
     bad.lines[e.n + 1] = bad.lines[e.n];
     snprintf(bad.lines[e.n + 1].val, 320, "PW_EXTRA2=1");
     bad.n = e.n + 2;   /* VC: common 3 + HUD 1 + 2 = 6 > 5 */
-    JkivComposeIn vc = { "vc", 1, 0, 1, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    JkivComposeIn vc = { "vc", 1, 0, 1, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
     CHECK(jkiv_compose(&bad, &vc, &c, why, sizeof why) < 0);
     free(bad.lines);
     jkiv_engine_free(&e);
@@ -245,11 +250,14 @@ static void play_flow(void)
     CHECK(a.m.g[1].req_missing == 0);
     CHECK(a.m.g[0].installed == JKIV_INST_NONE);
     char why[300] = "", p[600];
-    CHECK(a.m.g[0].fps60 == 1);   /* r11: Up to 60 FPS is the default; this flow picks the 30 FPS lock */
+    CHECK(a.m.g[0].fps60 == 1);   /* r11: Up to 60 FPS is the default; r17: the only mode */
     jkiv_app_free(&a);
     tmp_put(SYS, "games/gtaiv/settings.ini", "fps60=0\nhud=0\nfpsv=2\n");
-    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].fps60 == 0);
-    /* GTA IV 30 */
+    /* r17: a saved r16 "30 FPS lock" resolves to the single hold mode and is saved so */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].fps60 == 1);
+    snprintf(p, sizeof p, "%s/games/gtaiv/settings.ini", SYS);
+    CHECK(file_has(p, "fps60=1\n") && !file_has(p, "fps60=0"));
+    /* GTA IV (the one frame mode) */
     CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
     CHECK(!strcmp(a.dec.profile_id, "jkiv-gtaiv") && a.dec.start == 1);
     CHECK(strstr(a.dec.exe, "Z:\\") == a.dec.exe && strstr(a.dec.exe, "\\GTAIV\\GTAIV.exe"));
@@ -279,7 +287,9 @@ static void play_flow(void)
     /* r11: the RADV cache folder reaches the driver only through radvg.env (libvulkan has its own environ) */
     CHECK(file_has(p, "MESA_SHADER_CACHE_DIR=") && file_has(p, "/cache/radv\n"));
     snprintf(p, sizeof p, "%s/engine/dxvk.conf", SYS);
-    CHECK(file_has(p, "maxFrameRate = 30"));
+    CHECK(file_has(p, "maxFrameRate = 60"));   /* r17: never the 30 conf */
+    snprintf(p, sizeof p, "%s/prefixes/gtaiv/user.reg", SYS);
+    CHECK(file_has(p, "DXVK_PS4_PACE=60v/4000/12/2/4/5000") && !file_has(p, "VCFAST_FRAMEGRID") && !file_has(p, "PACE=60v/999/"));
     snprintf(p, sizeof p, "%s/engine/flags.txt", SYS);
     CHECK(file_is(p, "diet scfast dskip\n"));
     /* I1: logs off writes no launcher log anywhere */
@@ -453,6 +463,8 @@ static void fusionfix_journal(void)
     snprintf(p, sizeof p, "%s/fusionfix", FILES); tmp_rm_rf(p);
     snprintf(p, sizeof p, "%s/GTAIV/plugins", ROOT); tmp_rm_rf(p);
     snprintf(p, sizeof p, "%s/GTAIV/update", ROOT); tmp_rm_rf(p);
+    CHECK(tmp_exists(SYS, "games/gtaiv/ff-choice.txt"));   /* r17: USE MINE is remembered */
+    snprintf(p, sizeof p, "%s/games/gtaiv/ff-choice.txt", SYS); unlink(p);
 }
 
 /* I6: the FusionFix cfg keys are set wherever the cfg is (any letter case, plugins/ or the game folder) */
@@ -813,7 +825,7 @@ static void fastwait_switch(void)
     static JkivCompose c;
     snprintf(set, sizeof set, "%s/engines/std-38", FILES);
     CHECK(jkiv_engine_load(set, &e, why, sizeof why) == 0);
-    JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs" };
+    JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
     CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0 && c.fastwait == 0);
     JkivEngine off = e;
     off.lines = calloc((size_t)e.n + 1, sizeof *off.lines);
@@ -865,9 +877,18 @@ static void fps60_default_and_migration(void)
     CHECK(a.m.g[0].fps60 == 1 && a.m.g[0].hud == 1);
     CHECK(tmp_get(SYS, "games/gtaiv/settings.ini", buf, sizeof buf) > 0 && strstr(buf, "fps60=1") && strstr(buf, "fpsv=2"));
     jkiv_app_free(&a);
-    tmp_put(SYS, "games/gtaiv/settings.ini", "fps60=0\nhud=0\nfpsv=2\n");  /* a later manual 30: kept */
+    tmp_put(SYS, "games/gtaiv/settings.ini", "fps60=0\nhud=0\nfpsv=2\n");  /* r16 manual 30: r17 has one mode */
     CHECK(jkiv_app_init(&a, &s, NULL) == 0);
-    CHECK(a.m.g[0].fps60 == 0);
+    CHECK(a.m.g[0].fps60 == 1);
+    CHECK(tmp_get(SYS, "games/gtaiv/settings.ini", buf, sizeof buf) > 0 && strstr(buf, "fps60=1"));
+    /* the FRAME RATE row is gone: SETTINGS opens on the next row, and no key reaches the frame mode */
+    a.m.screen = JKS_HOME; a.m.focus = JKIV_HOME_SETTINGS;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(a.m.screen == JKS_SETTINGS && a.m.set_focus == JKIV_SET_HUD);
+    a.m.set_focus = JKIV_SET_FPS;
+    jkiv_app_press(&a, JK_PAD_LEFT);
+    CHECK(a.m.g[0].fps60 == 1 && a.m.set_focus != JKIV_SET_FPS);
+    for (int i = 0; i < 20; i++) { jkiv_app_press(&a, JK_PAD_DOWN); CHECK(a.m.set_focus != JKIV_SET_FPS); }
     jkiv_app_free(&a);
     unlink(p);
     CHECK(!strcmp(JK_S_FPS60, "Up to 60 FPS") && !strcmp(JK_S_FPS30, "30 FPS lock"));
@@ -1109,6 +1130,701 @@ static void goldens(void)
     jkiv_app_free(&a);
 }
 
+/* r17: a PE32 with one section holding an import table that names the given DLLs (NULL-terminated, at most 3) */
+static void fake_exe_imp(const char *path, uint32_t soi, unsigned a, unsigned b, unsigned c, unsigned d, const char *const *dlls)
+{
+    unsigned char x[0x400];
+    memset(x, 0, sizeof x);
+    x[0] = 'M'; x[1] = 'Z';
+    wr32(x + 0x3c, 0x80);
+    memcpy(x + 0x80, "PE\0\0", 4);
+    x[0x86] = 1;                                   /* NumberOfSections */
+    x[0x94] = 0xE0;                                /* SizeOfOptionalHeader */
+    x[0x98] = 0x0b; x[0x99] = 0x01;
+    wr32(x + 0x98 + 56, soi);
+    wr32(x + 0x98 + 92, 16);                       /* NumberOfRvaAndSizes */
+    wr32(x + 0x98 + 96 + 8, 0x1000);               /* the import directory */
+    unsigned char *sec = x + 0x80 + 24 + 0xE0;
+    memcpy(sec, ".idata", 6);
+    wr32(sec + 8, 0x200); wr32(sec + 12, 0x1000); wr32(sec + 16, 0x200); wr32(sec + 20, 0x200);
+    for (int i = 0; dlls && dlls[i] && i < 3; i++) {
+        wr32(x + 0x200 + i * 20 + 12, 0x1100 + (uint32_t)i * 0x20);
+        snprintf((char *)x + 0x300 + i * 0x20, 0x20, "%s", dlls[i]);
+    }
+    static const unsigned char sig[4] = { 0xBD, 0x04, 0xEF, 0xFE };
+    memcpy(x + 0x380, sig, 4);
+    wr32(x + 0x388, a << 16 | b);
+    wr32(x + 0x38c, c << 16 | d);
+    put_bin(path, x, sizeof x);
+}
+
+static int count_of(const char *hay, const char *needle)
+{
+    int n = 0;
+    for (const char *p = hay; (p = strstr(p, needle)); p++) n++;
+    return n;
+}
+
+/* r17 (owner, restated): the Complete Edition is detected (version, file size, no xlive import) and noted, never refused */
+static void r17_complete_edition_note(void)
+{
+    static const char *const XL[] = { "xlive.dll", "d3d9.dll", NULL };
+    static const char *const NOXL[] = { "d3d9.dll", "kernel32.dll", NULL };
+    char d[300], p[400];
+    tmp_dir(d, sizeof d);
+    snprintf(p, sizeof p, "%s/GTAIV.exe", d);
+    JkivExe e;
+    fake_exe_imp(p, JKIV_SOI_IV, 1, 0, 8, 0, XL);
+    jkiv_exe_inspect(d, &e);
+    CHECK(e.imports_xlive && (e.ual_imports & 1u) && e.recommended && !e.complete_edition);
+    CHECK(e.ual_imports & (1u << 5));              /* d3d9.dll is jkiv_ual_names[5] */
+    CHECK(!strcmp(jkiv_ual_names[0], "xlive.dll") && !strcmp(jkiv_ual_names[5], "d3d9.dll"));
+    for (int i = 0; jkiv_ual_names[i]; i++) CHECK(strcasecmp(jkiv_ual_names[i], "binkw32.dll"));   /* VC ships the real one */
+    fake_exe_imp(p, JKIV_SOI_IV, 1, 2, 0, 59, NOXL);
+    jkiv_exe_inspect(d, &e);
+    CHECK(e.complete_edition && !e.recommended && !e.variant && strstr(e.label, "Complete Edition 1.2.0.59"));
+    fake_exe_imp(p, 0x1000000, 1, 1, 0, 0, NOXL);  /* a 1.1+ exe without Games for Windows Live */
+    jkiv_exe_inspect(d, &e);
+    CHECK(e.complete_edition && !e.imports_xlive);
+    fake_exe_imp(p, 0x1000000, 1, 0, 7, 0, NOXL);  /* an old 1.0.x without the import: general patches, not refused */
+    jkiv_exe_inspect(d, &e);
+    CHECK(!e.complete_edition && !e.recommended);
+    tmp_rm_rf(d);
+    {   /* the CE file size alone (17,422,976 bytes), even with a 1.0.8.0 version block */
+        size_t n = (size_t)JKIV_CE_SIZE;
+        unsigned char *big = calloc(1, n);
+        CHECK(big != NULL);
+        if (big) {
+            big[0] = 'M'; big[1] = 'Z'; wr32(big + 0x3c, 0x80); memcpy(big + 0x80, "PE\0\0", 4);
+            big[0x98] = 0x0b; big[0x99] = 0x01; wr32(big + 0x98 + 56, JKIV_SOI_IV);
+            static const unsigned char sig[4] = { 0xBD, 0x04, 0xEF, 0xFE };
+            memcpy(big + 0x200, sig, 4); wr32(big + 0x208, 1u << 16 | 0); wr32(big + 0x20c, 8u << 16 | 0);
+            jkiv_exe_parse(big, n, &e);
+            CHECK(e.complete_edition && !e.recommended && e.size == JKIV_CE_SIZE);
+            jkiv_exe_parse(big, n - 4, &e);
+            CHECK(!e.complete_edition && e.recommended);
+            free(big);
+        }
+    }
+    /* owner (restated): never blocked. PLAY proceeds (the general patches), the information line names 1.0.8.0 */
+    char exe[600];
+    snprintf(exe, sizeof exe, "%s/GTAIV/GTAIV.exe", ROOT);
+    fake_exe_imp(exe, 0x1000000, 1, 2, 0, 59, NOXL);
+    tmp_put(ROOT, "GTAIV/plugins/ZMenuIV.asi", "trainer\n");
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].exe.complete_edition && !a.m.g[0].exe.recommended && !a.m.g[0].loader_put && a.m.g[0].iv_req == 0);
+    char why[300] = "";
+    a.m.screen = JKS_HOME;
+    int pr = jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why);   /* the first PLAY may stop to say what it set aside */
+    CHECK(pr == 0 || (a.m.screen == JKS_MESSAGE && !strcmp(a.m.msg_head, JK_S_ASIDE_HEAD)));
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && a.dec.start == 1 && !strcmp(a.dec.profile_id, "jkiv-gtaiv"));
+    CHECK(strcmp(a.m.msg_head, "E204") && strcmp(a.m.msg_head, "E211"));
+    CHECK(!strcmp(JK_S_NOTE_VERSION, "JKIV is made for GTA IV 1.0.8.0. Other versions (e.g. Complete Edition) are not supported."));
+    CHECK(!strcmp(JK_S_CHIP_CE, "not supported") && !strcmp(JK_S_G_IV, "GTA IV 1.0.8.0"));
+    {   /* the note is drawn on home and GAME FOLDER (smoke test: the screens draw with a CE exe) */
+        static JkFrame f;
+        static uint8_t px[JK_W * JK_H * 4];
+        f = (JkFrame){ px, JK_W, JK_H, JK_W * 4 };
+        a.m.active = 0;
+        a.m.screen = JKS_HOME; jkiv_draw(&f, &a.m);
+        a.m.screen = JKS_FOLDER; jkiv_draw(&f, &a.m);
+    }
+    CHECK(jkiv_app_restore_set_aside(&a, JKIV_GTAIV) >= 0);
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/GTAIV/plugins/ZMenuIV.asi", ROOT);
+    unlink(p);
+    fake_exe(exe, JKIV_SOI_IV, 1, 0, 8, 0);
+}
+
+/* r17 (owner requirement 5): xlive.dll (UAL), plugins/XLivelessAddon.asi + .ini are laid on at PLAY like vcfast.asi: a
+ * player's different file is backed up and journaled, REMOVE puts it back exactly; JKIV's own copy goes */
+static int file_eq(const char *dir, const char *rel, const char *text)
+{
+    static char b[4096];
+    return tmp_get(dir, rel, b, sizeof b) > 0 && !strcmp(b, text);
+}
+
+static void xl_clean(void)
+{
+    static const char *const R[] = { "xlive.dll", "XLive.DLL", "XLivelessAddon.asi", "XLivelessAddon.ini", "plugins/XLivelessAddon.asi",
+                                     "plugins/XLivelessAddon.ini", "plugins/XLIVELESSADDON.asi", "plugins/xlivelessaddon.ini", "version.dll", NULL };
+    for (const char *const *r = R; *r; r++) { char p[700]; snprintf(p, sizeof p, "%s/GTAIV/%s", ROOT, *r); unlink(p); }
+}
+
+static void r17_asi_loader_install(void)
+{
+    static const char *const XL[] = { "xlive.dll", "d3d9.dll", NULL };
+    static const char *const INI = "[MAIN]\nCustomSavePath = \"Profiles\"\n";
+    char exe[600], why[300] = "", ual[65];
+    static char buf[8192];
+    jk_sha256_hex("ual stand-in\n", strlen("ual stand-in\n"), ual);
+    snprintf(exe, sizeof exe, "%s/GTAIV/GTAIV.exe", ROOT);
+    xl_clean();
+    JkivServices s = services();
+    static JkivApp a;
+    /* no xlive import (the default fake exe): nothing is laid on */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(!a.m.g[0].exe.imports_xlive && !a.m.g[0].loader_put && !a.m.g[0].xla_put && a.m.g[0].loader_missing);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && !tmp_exists(ROOT, "GTAIV/xlive.dll"));
+    jkiv_app_free(&a);
+    fake_exe_imp(exe, JKIV_SOI_IV, 1, 0, 8, 0, XL);
+    /* 1. nothing there: all three laid on, journaled once each (before none); a second PLAY adds nothing; REMOVE takes them out */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].loader_put && a.m.g[0].xla_put && a.m.g[0].iv_req == 0 && !a.m.g[0].loader_missing && !a.m.g[1].loader_put);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(file_eq(ROOT, "GTAIV/xlive.dll", "ual stand-in\n") && file_eq(ROOT, "GTAIV/plugins/XLivelessAddon.asi", "xla stand-in\n")
+          && file_eq(ROOT, "GTAIV/plugins/XLivelessAddon.ini", INI));
+    CHECK(tmp_get(SYS, "games/gtaiv/install.txt", buf, sizeof buf) > 0);
+    char want[200];
+    snprintf(want, sizeof want, "journal xlive.dll before none after %s backup - at ", ual);
+    CHECK(count_of(buf, want) == 1 && count_of(buf, "journal plugins/XLivelessAddon.asi before none") == 1
+          && count_of(buf, "journal plugins/XLivelessAddon.ini before none") == 1);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(tmp_get(SYS, "games/gtaiv/install.txt", buf, sizeof buf) > 0 && count_of(buf, "journal ") - count_of(buf, "journal vcfast") == 3);
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].installed == JKIV_INST_OK && !a.m.g[0].loader_put && !a.m.g[0].xla_put);   /* the journal does not count */
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3);
+    CHECK(!tmp_exists(ROOT, "GTAIV/xlive.dll") && !tmp_exists(ROOT, "GTAIV/plugins/XLivelessAddon.asi") && !tmp_exists(ROOT, "GTAIV/plugins/XLivelessAddon.ini"));
+    jkiv_app_free(&a);
+    /* 2. the player's own different files, other letter case: laid on under their names, backed up; REMOVE puts them back */
+    tmp_put(ROOT, "GTAIV/XLive.DLL", "the player's loader\n");
+    tmp_put(ROOT, "GTAIV/plugins/XLIVELESSADDON.asi", "the player's addon\n");
+    tmp_put(ROOT, "GTAIV/plugins/xlivelessaddon.ini", "[MAIN]\nSkipIntro = 1\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].loader_put && a.m.g[0].xla_put);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(file_eq(ROOT, "GTAIV/XLive.DLL", "ual stand-in\n") && !tmp_exists(ROOT, "GTAIV/xlive.dll"));
+    CHECK(file_eq(ROOT, "GTAIV/plugins/XLIVELESSADDON.asi", "xla stand-in\n") && !tmp_exists(ROOT, "GTAIV/plugins/XLivelessAddon.asi"));
+    CHECK(file_eq(ROOT, "GTAIV/plugins/xlivelessaddon.ini", "[MAIN]\nSkipIntro = 1\n"));   /* the player's ini (settings) stays */
+    CHECK(tmp_get(SYS, "games/gtaiv/install.txt", buf, sizeof buf) > 0 && strstr(buf, "journal XLive.DLL before ") && !strstr(buf, "journal XLive.DLL before none")
+          && !strstr(buf, "xlivelessaddon.ini"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 2);
+    CHECK(file_eq(ROOT, "GTAIV/XLive.DLL", "the player's loader\n") && file_eq(ROOT, "GTAIV/plugins/XLIVELESSADDON.asi", "the player's addon\n")
+          && file_eq(ROOT, "GTAIV/plugins/xlivelessaddon.ini", "[MAIN]\nSkipIntro = 1\n"));
+    jkiv_app_free(&a);
+    xl_clean();
+    /* 3. the same files as JKIV's already there (as in the VCANGE pack): nothing to do, nothing journaled, REMOVE keeps them */
+    tmp_put(ROOT, "GTAIV/xlive.dll", "ual stand-in\n");
+    tmp_put(ROOT, "GTAIV/plugins/XLivelessAddon.asi", "xla stand-in\n");
+    tmp_put(ROOT, "GTAIV/plugins/XLivelessAddon.ini", INI);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && !a.m.g[0].loader_put && !a.m.g[0].xla_put);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(tmp_get(SYS, "games/gtaiv/install.txt", buf, sizeof buf) > 0 && !strstr(buf, "journal xlive") && !strstr(buf, "XLivelessAddon"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 0 && tmp_exists(ROOT, "GTAIV/xlive.dll") && tmp_exists(ROOT, "GTAIV/plugins/XLivelessAddon.asi"));
+    jkiv_app_free(&a);
+    xl_clean();
+    /* 4. the player's addon in the folder itself: that one is laid on (never a second addon in plugins/), the ini beside it */
+    tmp_put(ROOT, "GTAIV/XLivelessAddon.asi", "addon in the folder itself\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(file_eq(ROOT, "GTAIV/XLivelessAddon.asi", "xla stand-in\n") && file_eq(ROOT, "GTAIV/XLivelessAddon.ini", INI));
+    CHECK(!tmp_exists(ROOT, "GTAIV/plugins/XLivelessAddon.asi"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3 && file_eq(ROOT, "GTAIV/XLivelessAddon.asi", "addon in the folder itself\n")
+          && !tmp_exists(ROOT, "GTAIV/XLivelessAddon.ini"));
+    jkiv_app_free(&a);
+    xl_clean();
+    /* 5. review #6: another UAL under a proxy name the exe loads (version.dll): the warning, then PLAY sets it aside
+     *    (journaled; REMOVE puts it back); a plain DLL of that name, or a UAL under a name the exe does not load: untouched */
+    static const char *const XLV[] = { "xlive.dll", "d3d9.dll", "version.dll", NULL };
+    fake_exe_imp(exe, JKIV_SOI_IV, 1, 0, 8, 0, XLV);
+    for (int isual = 0; isual < 2; isual++) {
+        const char *body = isual ? "MZ..IsUltimateASILoader..\n" : "another dll\n";
+        tmp_put(ROOT, "GTAIV/version.dll", body);
+        tmp_put(ROOT, "GTAIV/winmm.dll", "MZ..IsUltimateASILoader..\n");   /* not imported by this exe */
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].loader_put);
+        CHECK(isual ? !strcmp(a.m.g[0].other_loader, "version.dll") : !a.m.g[0].other_loader[0]);
+        a.m.screen = JKS_HOME;
+        int pr = jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why);
+        if (isual) {
+            CHECK(pr != 0 && !strcmp(a.m.msg_head, JK_S_ASIDE_HEAD) && strstr(a.m.msg, "version.dll") && !tmp_exists(ROOT, "GTAIV/version.dll"));
+            a.m.screen = JKS_HOME;
+            CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+        } else {
+            CHECK(pr == 0 && file_eq(ROOT, "GTAIV/version.dll", body));
+        }
+        CHECK(file_eq(ROOT, "GTAIV/winmm.dll", "MZ..IsUltimateASILoader..\n"));
+        CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3 && file_eq(ROOT, "GTAIV/version.dll", body));
+        jkiv_app_free(&a);
+        xl_clean();
+        char wp[700];
+        snprintf(wp, sizeof wp, "%s/GTAIV/winmm.dll", ROOT);
+        unlink(wp);
+    }
+    fake_exe_imp(exe, JKIV_SOI_IV, 1, 0, 8, 0, XL);
+    /* 5b. review #7: the player's classic XLiveless xlive.dll (not a UAL) is replaced by UAL, backed up, REMOVE restores it */
+    tmp_put(ROOT, "GTAIV/xlive.dll", "classic xliveless xlive (not a UAL)\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].loader_put && !a.m.g[0].other_loader[0]);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && file_eq(ROOT, "GTAIV/xlive.dll", "ual stand-in\n"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3 && file_eq(ROOT, "GTAIV/xlive.dll", "classic xliveless xlive (not a UAL)\n"));
+    jkiv_app_free(&a);
+    xl_clean();
+    /* 5c. review #16: a plugins/ folder JKIV made goes again at REMOVE when it is empty; review #5: journal before copy */
+    {
+        char pl[700];
+        snprintf(pl, sizeof pl, "%s/GTAIV/plugins", ROOT);
+        tmp_rm_rf(pl);
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0 && jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+        CHECK(tmp_get(SYS, "games/gtaiv/install.txt", buf, sizeof buf) > 0 && strstr(buf, "journal plugins/ before none after dir backup - at "));
+        CHECK(strstr(buf, "journal plugins/ before none") < strstr(buf, "journal plugins/XLivelessAddon.asi before none"));
+        CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 5 && !jk_fs_is_dir(pl));
+        jkiv_app_free(&a);
+        /* a player's file in that folder keeps it */
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0 && jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+        tmp_put(ROOT, "GTAIV/plugins/mine.asi", "mine\n");
+        CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3 && file_eq(ROOT, "GTAIV/plugins/mine.asi", "mine\n"));
+        jkiv_app_free(&a);
+        snprintf(pl, sizeof pl, "%s/GTAIV/plugins/mine.asi", ROOT);
+        unlink(pl);
+    }
+    {
+        char w[200], d[300], nm[64];
+        snprintf(w, sizeof w, JK_S_CHIP_OTHER_UAL, "version.dll");
+        CHECK(!strcmp(w, "Another ASI loader found (version.dll): ASIs may load twice"));
+        tmp_dir(d, sizeof d);
+        tmp_put(d, "xlive.dll", "MZ IsUltimateASILoader\n");   /* xlive.dll itself is never "another" */
+        CHECK(jkiv_other_ual(d, ~0u, nm, sizeof nm) == 0 && !nm[0]);
+        tmp_put(d, "Version.DLL", "MZ IsUltimateASILoader\n");
+        CHECK(jkiv_other_ual(d, 0u, nm, sizeof nm) == 0);                     /* not loaded by the exe: not counted */
+        CHECK(jkiv_other_ual(d, ~0u, nm, sizeof nm) == 1 && !strcmp(nm, "Version.DLL"));
+        tmp_rm_rf(d);
+    }
+    /* 6. RE-APPLY lays a missing or changed one on again */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    char p[700];
+    snprintf(p, sizeof p, "%s/GTAIV/xlive.dll", ROOT);
+    unlink(p);
+    CHECK(jkiv_app_repair(&a, JKIV_GTAIV) >= 1 && file_eq(ROOT, "GTAIV/xlive.dll", "ual stand-in\n"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3 && !tmp_exists(ROOT, "GTAIV/xlive.dll"));
+    jkiv_app_free(&a);
+    /* 7. the switch off and no addon: the only refusal left (E211), nothing written */
+    {
+        static char before[8192], after[8192];
+        before[0] = after[0] = 0;
+        (void)tmp_get(SYS, "games/gtaiv/install.txt", before, sizeof before);
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+        a.eng.cap_asi_loader = 0;
+        a.m.g[0].iv_req = jkiv_iv_requirements(a.m.g[0].dir, &a.m.g[0].exe);
+        CHECK(a.m.g[0].iv_req == JKIV_IVREQ_XLIVELESS);
+        CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) < 0 && !strcmp(a.m.msg_head, "E211"));
+        CHECK(!strcmp(a.m.msg, "GTA IV 1.0.8.0 needs XLivelessAddon.asi in plugins\\ and an ASI loader (xlive.dll)."));
+        (void)tmp_get(SYS, "games/gtaiv/install.txt", after, sizeof after);
+        CHECK(!strcmp(before, after) && !tmp_exists(ROOT, "GTAIV/xlive.dll"));
+        jkiv_app_free(&a);
+    }
+    CHECK(!strcmp(JK_S_IV_REQ_XLA, "Needs XLivelessAddon.asi in plugins\\"));
+    /* 8. a general (non-1.0.8.0) exe that imports xlive.dll gets nothing */
+    fake_exe_imp(exe, 0x1000000, 1, 0, 7, 0, XL);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && !a.m.g[0].loader_put && !a.m.g[0].xla_put && a.m.g[0].iv_req == 0);
+    jkiv_app_free(&a);
+    fake_exe(exe, JKIV_SOI_IV, 1, 0, 8, 0);
+}
+
+/* r17 (owner requirement 5): a clean folder gets JKIV's FusionFix at PLAY with no menu step; a different player file is
+ * backed up and REMOVE puts it back; the player's FusionFix cfg is never replaced (only the two line edits); USE MINE holds */
+static void r17_ff_lay_on(void)
+{
+    char list[2048] = "", dir[400], why[300] = "", p[700];
+    static char buf[8192];
+    static const char OURCFG[] = "[MAIN]\nGraphicsAPI = 0\n[FRAMELIMIT]\nFpsLimitPreset = 2\n";
+    ff_put("plugins/GTAIV.EFLC.FusionFix.asi", "ff ours asi\n", list, sizeof list);
+    ff_put("plugins/GTAIV.EFLC.FusionFix.cfg", OURCFG, list, sizeof list);
+    ff_put("update/x.dat", "ff data\n", list, sizeof list);
+    snprintf(dir, sizeof dir, "%s/fusionfix/gtaiv", FILES);
+    tmp_put(dir, "files.txt", list);
+    snprintf(p, sizeof p, "%s/GTAIV/plugins", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/GTAIV/update", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/games/gtaiv/ff-choice.txt", SYS); unlink(p);
+    snprintf(p, sizeof p, "%s/games/gtaiv/fusionfix.txt", SYS); unlink(p);
+    JkivServices s = services();
+    s.wall_time = s_wall;
+    static JkivApp a;
+    /* 1. clean folder: PLAY lays every file on (the cfg too, as there is none), journaled; the state reads JKIV's */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].ff == JKIV_FF_NONE);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(file_eq(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.asi", "ff ours asi\n") && file_eq(ROOT, "GTAIV/update/x.dat", "ff data\n")
+          && file_eq(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.cfg", OURCFG));
+    CHECK(a.m.g[0].ff == JKIV_FF_JKIV);
+    CHECK(tmp_get(SYS, "games/gtaiv/fusionfix.txt", buf, sizeof buf) > 0 && strstr(buf, "put plugins/GTAIV.EFLC.FusionFix.asi\n")
+          && strstr(buf, "put update/x.dat\n") && strstr(buf, "put plugins/GTAIV.EFLC.FusionFix.cfg\n"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) > 0);
+    CHECK(!tmp_exists(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.asi") && !tmp_exists(ROOT, "GTAIV/update/x.dat"));
+    { char ud[700]; snprintf(ud, sizeof ud, "%s/GTAIV/update", ROOT); CHECK(!jk_fs_is_dir(ud)); }   /* the folder JKIV made goes */
+    jkiv_app_free(&a);
+    /* 2. the player's own FusionFix (other letter case) and cfg with their settings: the asi laid on under its name and
+     *    backed up, the cfg kept (only the two keys), REMOVE puts the player's asi back exactly */
+    snprintf(p, sizeof p, "%s/GTAIV/plugins", ROOT); tmp_rm_rf(p);
+    tmp_put(ROOT, "GTAIV/plugins/gtaiv.eflc.fusionfix.asi", "player ff asi\n");
+    tmp_put(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.cfg", "[MAIN]\nGraphicsAPI = 1\nWindowed = 1\n[FRAMELIMIT]\nFpsLimitPreset = 7\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].ff == JKIV_FF_YOURS);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(file_eq(ROOT, "GTAIV/plugins/gtaiv.eflc.fusionfix.asi", "ff ours asi\n") && !tmp_exists(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.asi"));
+    CHECK(file_eq(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.cfg", "[MAIN]\nGraphicsAPI = 0\nWindowed = 1\n[FRAMELIMIT]\nFpsLimitPreset = 2\n"));
+    CHECK(tmp_get(SYS, "games/gtaiv/fusionfix.txt", buf, sizeof buf) > 0 && !strstr(buf, "put plugins/GTAIV.EFLC.FusionFix.cfg"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) > 0);
+    CHECK(file_eq(ROOT, "GTAIV/plugins/gtaiv.eflc.fusionfix.asi", "player ff asi\n") && !tmp_exists(ROOT, "GTAIV/update/x.dat"));
+    CHECK(file_eq(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.cfg", "[MAIN]\nGraphicsAPI = 1\nWindowed = 1\n[FRAMELIMIT]\nFpsLimitPreset = 7\n"));
+    jkiv_app_free(&a);
+    /* 3. USE MINE holds: PLAY lays nothing on; USE JKIV'S returns to the default */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    a.m.active = 0; a.m.screen = JKS_FF; a.m.ff_focus = 1;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(tmp_exists(SYS, "games/gtaiv/ff-choice.txt"));
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && file_eq(ROOT, "GTAIV/plugins/gtaiv.eflc.fusionfix.asi", "player ff asi\n"));
+    CHECK(jkiv_app_repair(&a, JKIV_GTAIV) >= 0 && file_eq(ROOT, "GTAIV/plugins/gtaiv.eflc.fusionfix.asi", "player ff asi\n"));
+    a.m.screen = JKS_FF; a.m.ff_focus = 0;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    CHECK(!tmp_exists(SYS, "games/gtaiv/ff-choice.txt") && file_eq(ROOT, "GTAIV/plugins/gtaiv.eflc.fusionfix.asi", "ff ours asi\n"));
+    /* 4. RE-APPLY lays a missing file on again */
+    snprintf(p, sizeof p, "%s/GTAIV/update/x.dat", ROOT); unlink(p);
+    CHECK(jkiv_app_repair(&a, JKIV_GTAIV) >= 1 && file_eq(ROOT, "GTAIV/update/x.dat", "ff data\n"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) > 0 && file_eq(ROOT, "GTAIV/plugins/gtaiv.eflc.fusionfix.asi", "player ff asi\n"));
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/fusionfix", FILES); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/GTAIV/plugins", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/GTAIV/update", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/games/gtaiv/ff-choice.txt", SYS); unlink(p);
+    snprintf(p, sizeof p, "%s/games/gtaiv/fusionfix.txt", SYS); unlink(p);
+}
+
+/* review #8: the first time JKIV lays XLivelessAddon into a folder that had none, the prefix's saves are COPIED into the
+ * CustomSavePath folder when that one holds none (originals stay, journaled); not again, not over existing saves */
+static void r17_saves_follow_addon(void)
+{
+    static const char *const XL[] = { "xlive.dll", "d3d9.dll", NULL };
+    const char *SD = "prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_0123456789abcdef";
+    char exe[600], p[700], why[300] = "", cmd[1200];
+    static char buf[4096];
+    snprintf(exe, sizeof exe, "%s/GTAIV/GTAIV.exe", ROOT);
+    xl_clean();
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/GTAIV/Profiles' '%s/prefixes/gtaiv/drive_c/users/jkivhost/AppData'", ROOT, SYS);
+    CHECK(system(cmd) == 0);
+    snprintf(p, sizeof p, "%s/SGTA40001", SD); tmp_put(SYS, p, "prefix save one\n");
+    snprintf(p, sizeof p, "%s/SGTA40002", SD); tmp_put(SYS, p, "prefix save two\n");
+    snprintf(p, sizeof p, "%s/games/gtaiv/saves-copied.txt", SYS); unlink(p);
+    fake_exe_imp(exe, JKIV_SOI_IV, 1, 0, 8, 0, XL);
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].xla_put);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(file_eq(ROOT, "GTAIV/Profiles/SGTA40001", "prefix save one\n") && file_eq(ROOT, "GTAIV/Profiles/SGTA40002", "prefix save two\n"));
+    snprintf(p, sizeof p, "%s/SGTA40001", SD);
+    CHECK(file_eq(SYS, p, "prefix save one\n"));                                  /* the original stays */
+    CHECK(tmp_get(SYS, "games/gtaiv/saves-copied.txt", buf, sizeof buf) > 0 && count_of(buf, "copy Profiles/SGTA4000") == 2);
+    /* the game saves on: a second PLAY copies nothing again (the addon was already there) */
+    tmp_put(ROOT, "GTAIV/Profiles/SGTA40001", "played on\n");
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0 && file_eq(ROOT, "GTAIV/Profiles/SGTA40001", "played on\n"));
+    CHECK(tmp_get(SYS, "games/gtaiv/saves-copied.txt", buf, sizeof buf) > 0 && count_of(buf, "copy ") == 2);
+    /* REMOVE: the copied saves stay */
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3 && tmp_exists(ROOT, "GTAIV/Profiles/SGTA40002"));
+    jkiv_app_free(&a);
+    /* the addon goes in again but Profiles/ already holds saves: nothing copied */
+    snprintf(p, sizeof p, "%s/GTAIV/Profiles/SGTA40002", ROOT); unlink(p);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(!tmp_exists(ROOT, "GTAIV/Profiles/SGTA40002") && tmp_get(SYS, "games/gtaiv/saves-copied.txt", buf, sizeof buf) > 0 && count_of(buf, "copy ") == 2);
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3);
+    jkiv_app_free(&a);
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/GTAIV/Profiles' '%s/prefixes/gtaiv/drive_c/users/jkivhost/AppData'", ROOT, SYS);
+    CHECK(system(cmd) == 0);
+    xl_clean();
+    fake_exe(exe, JKIV_SOI_IV, 1, 0, 8, 0);
+}
+
+/* coordinator r17: VC Nextgen gets the same xlive.dll / XLivelessAddon overlay as GTA IV (laid on with backup, REMOVE
+ * restores); without the exe's xlive import (or with the switch off) the VC requirement still applies */
+static void r17_vc_loader_install(void)
+{
+    static const char *const XL[] = { "xlive.dll", "binkw32.dll", NULL };
+    char exe[600], p[600], buf[512], why[300] = "";
+    snprintf(exe, sizeof exe, "%s/VC/GTAIV.exe", ROOT);
+    fake_exe_imp(exe, JKIV_SOI_VC, 1, 0, 8, 0, XL);
+    snprintf(p, sizeof p, "%s/VC/xlive.dll", ROOT);
+    unlink(p);
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[1].exe.imports_xlive && !strcmp(a.m.g[1].exe.variant, "vc"));
+    CHECK(a.m.g[1].req_missing == 0 && a.m.g[1].loader_put && a.m.g[1].xla_put);   /* no E210 for the loader */
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    CHECK(tmp_get(ROOT, "VC/xlive.dll", buf, sizeof buf) > 0 && !strcmp(buf, "ual stand-in\n"));
+    CHECK(tmp_get(ROOT, "VC/plugins/XLivelessAddon.asi", buf, sizeof buf) > 0 && !strcmp(buf, "xla stand-in\n"));
+    CHECK(tmp_exists(ROOT, "VC/plugins/XLivelessAddon.ini"));
+    static char rec[8192];
+    CHECK(tmp_get(SYS, "games/vc/install.txt", rec, sizeof rec) > 0 && count_of(rec, "journal xlive.dll before none") == 1
+          && count_of(rec, "journal plugins/XLivelessAddon.asi before none") == 1);
+    CHECK(!tmp_exists(ROOT, "GTAIV/xlive.dll"));                       /* the other game untouched */
+    CHECK(jkiv_app_remove_changes(&a, JKIV_VC) >= 3 && !tmp_exists(ROOT, "VC/xlive.dll") && !tmp_exists(ROOT, "VC/plugins/XLivelessAddon.asi"));
+    jkiv_app_free(&a);
+    /* the pack's own different xlive.dll and addon: backed up, JKIV's laid on, REMOVE puts the pack's back */
+    tmp_put(ROOT, "VC/XLIVE.dll", "the pack's loader\n");
+    tmp_put(ROOT, "VC/plugins/XLivelessAddon.asi", "the pack's addon\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[1].loader_put && a.m.g[1].xla_put && a.m.g[1].req_missing == 0);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    CHECK(tmp_get(ROOT, "VC/XLIVE.dll", buf, sizeof buf) > 0 && !strcmp(buf, "ual stand-in\n") && !tmp_exists(ROOT, "VC/xlive.dll"));
+    CHECK(tmp_get(ROOT, "VC/plugins/XLivelessAddon.asi", buf, sizeof buf) > 0 && !strcmp(buf, "xla stand-in\n"));
+    CHECK(tmp_get(SYS, "games/vc/install.txt", rec, sizeof rec) > 0 && strstr(rec, "journal XLIVE.dll before ") && !strstr(rec, "journal XLIVE.dll before none"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_VC) >= 3);
+    CHECK(tmp_get(ROOT, "VC/XLIVE.dll", buf, sizeof buf) > 0 && !strcmp(buf, "the pack's loader\n"));
+    CHECK(tmp_get(ROOT, "VC/plugins/XLivelessAddon.asi", buf, sizeof buf) > 0 && !strcmp(buf, "the pack's addon\n"));
+    CHECK(!tmp_exists(ROOT, "VC/plugins/XLivelessAddon.ini"));
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/VC/XLIVE.dll", ROOT);
+    unlink(p);
+    /* the switch off and no xlive.dll: the VC requirement refuses as before (E210), nothing put */
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    a.eng.cap_asi_loader = 0;
+    a.m.g[1].loader_put = 0;
+    a.m.g[1].req_missing = jkiv_vc_requirements(a.m.g[1].dir, &a.m.g[1].exe);
+    CHECK(a.m.g[1].req_missing == JKIV_REQ_LOADER);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) < 0 && !strcmp(a.m.msg_head, "E210") && !tmp_exists(ROOT, "VC/xlive.dll"));
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/VC/plugins/XLivelessAddon.asi", ROOT);
+    unlink(p);
+    fake_exe(exe, JKIV_SOI_VC, 1, 0, 8, 0);
+    tmp_put(ROOT, "VC/xlive.dll", "ual\n");
+}
+
+/* coordinator r17: with XLivelessAddon (CustomSavePath = "Profiles") imported saves go to GTAIV/Profiles/ (flat, as the
+ * game keeps them there), also while Profiles/ is still empty; without the addon: the old place */
+static void r17_save_import_profiles(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    char p[700], buf[256], cmd[1200];
+    const char *SD = "prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_0123456789abcdef";
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/GTAIV/Profiles'", ROOT);
+    CHECK(system(cmd) == 0);
+    snprintf(p, sizeof p, "%s/SGTA40001", SD);
+    tmp_put(SYS, p, "prefix save\n");
+    /* 1. no addon: the prefix's save folder, as before (a Profiles folder without the addon means nothing) */
+    tmp_put(ROOT, "GTAIV/Profiles/keep.txt", "x\n");
+    tmp_put(ROOT, "Import/GTAIV/SGTA40010", "mine ten\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(jkiv_app_import_saves(&a, JKIV_GTAIV) == 1);
+    snprintf(p, sizeof p, "%s/SGTA40010", SD);
+    CHECK(tmp_get(SYS, p, buf, sizeof buf) > 0 && !strcmp(buf, "mine ten\n") && !tmp_exists(ROOT, "GTAIV/Profiles/SGTA40010"));
+    jkiv_app_free(&a);
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/GTAIV/Profiles'", ROOT);
+    CHECK(system(cmd) == 0);
+    /* 2. the addon (the player's) with CustomSavePath = "Profiles" and no Profiles folder yet: made, the save goes in
+     *    flat, the newer prefix save does not pull it away */
+    tmp_put(ROOT, "GTAIV/plugins/XLivelessAddon.asi", "the player's addon\n");
+    tmp_put(ROOT, "GTAIV/plugins/XLivelessAddon.ini", "[MAIN]\r\nCustomSavePath = \"Profiles\"\r\n");
+    tmp_put(ROOT, "Import/GTAIV/SGTA40011", "mine eleven\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(jkiv_app_import_saves(&a, JKIV_GTAIV) == 1);
+    CHECK(tmp_get(ROOT, "GTAIV/Profiles/SGTA40011", buf, sizeof buf) > 0 && !strcmp(buf, "mine eleven\n"));
+    snprintf(p, sizeof p, "%s/SGTA40011", SD);
+    CHECK(!tmp_exists(SYS, p) && strstr(a.m.msg, "GTAIV/Profiles"));
+    /* 3. Profiles already holds saves (also in a subfolder): next to the newest one */
+    tmp_put(ROOT, "GTAIV/Profiles/ABCD/SGTA40001", "game save in a subfolder\n");
+    tmp_put(ROOT, "Import/GTAIV/SGTA40012", "mine twelve\n");
+    CHECK(jkiv_app_import_saves(&a, JKIV_GTAIV) == 1);
+    CHECK(tmp_get(ROOT, "GTAIV/Profiles/ABCD/SGTA40012", buf, sizeof buf) > 0 && !strcmp(buf, "mine twelve\n"));
+    jkiv_app_free(&a);
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/GTAIV/Profiles' '%s/GTAIV/plugins/XLivelessAddon.asi' '%s/GTAIV/plugins/XLivelessAddon.ini'", ROOT, ROOT, ROOT);
+    CHECK(system(cmd) == 0);
+    /* 4. JKIV's own addon, put at this very PLAY: the import of the same PLAY already goes to Profiles/ */
+    static const char *const XL[] = { "xlive.dll", "d3d9.dll", NULL };
+    char exe[600], why[300] = "";
+    snprintf(exe, sizeof exe, "%s/GTAIV/GTAIV.exe", ROOT);
+    fake_exe_imp(exe, JKIV_SOI_IV, 1, 0, 8, 0, XL);
+    tmp_put(ROOT, "Import/GTAIV/SGTA40013", "mine thirteen\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].xla_put);
+    a.m.screen = JKS_HOME;
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) != 0 && strstr(a.m.msg, "Imported 1 save"));
+    CHECK(tmp_get(ROOT, "GTAIV/Profiles/SGTA40013", buf, sizeof buf) > 0 && !strcmp(buf, "mine thirteen\n"));
+    CHECK(jkiv_app_remove_changes(&a, JKIV_GTAIV) >= 3 && tmp_exists(ROOT, "GTAIV/Profiles/SGTA40013"));   /* saves stay */
+    jkiv_app_free(&a);
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/GTAIV/Profiles'", ROOT);
+    CHECK(system(cmd) == 0);
+    fake_exe(exe, JKIV_SOI_IV, 1, 0, 8, 0);
+}
+
+/* r17: the cheat menu row (default OFF): ON adds VCFAST_CHEATS=1 to both games' env, OFF adds nothing; persisted */
+static void r17_cheat_toggle(void)
+{
+    char p[600], why[300] = "", buf[256];
+    JkivServices s = services();
+    static JkivApp a;
+    tmp_put(SYS, "settings.ini", "logs=0\n");
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.cap_cheats && a.m.cheats_on == 0);
+    for (int g = 0; g < 2; g++) {
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0);
+        snprintf(p, sizeof p, "%s/prefixes/%s/user.reg", SYS, g ? "vc" : "gtaiv");
+        CHECK(!file_has(p, "VCFAST_CHEATS"));
+    }
+    /* SETTINGS > CHEAT MENU (L3+R3) > right = ON */
+    a.m.screen = JKS_SETTINGS; a.m.set_focus = JKIV_SET_CHEATS;
+    jkiv_app_press(&a, JK_PAD_RIGHT);
+    CHECK(a.m.cheats_on == 1);
+    CHECK(tmp_get(SYS, "settings.ini", buf, sizeof buf) > 0 && strstr(buf, "cheats=1") && strstr(buf, "logs=0"));
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.cheats_on == 1);   /* kept */
+    for (int g = 0; g < 2; g++) {
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0);
+        snprintf(p, sizeof p, "%s/prefixes/%s/user.reg", SYS, g ? "vc" : "gtaiv");
+        CHECK(file_has(p, "\"VCFAST_CHEATS\"=\"1\""));
+    }
+    /* logs on keeps the cheat choice */
+    a.m.screen = JKS_LOGS; a.m.log_focus = JKIV_LOG_ENABLE;
+    jkiv_app_press(&a, JK_PAD_RIGHT);
+    CHECK(tmp_get(SYS, "settings.ini", buf, sizeof buf) > 0 && strstr(buf, "cheats=1") && strstr(buf, "logs=1"));
+    a.m.screen = JKS_SETTINGS; a.m.set_focus = JKIV_SET_CHEATS;
+    jkiv_app_press(&a, JK_PAD_LEFT);
+    a.m.screen = JKS_LOGS; a.m.log_focus = JKIV_LOG_ENABLE;
+    jkiv_app_press(&a, JK_PAD_LEFT);
+    CHECK(a.m.cheats_on == 0 && a.m.logs_on == 0);
+    for (int g = 0; g < 2; g++) {   /* OFF again: the old line goes (every VCFAST_ name is ours) */
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0);
+        snprintf(p, sizeof p, "%s/prefixes/%s/user.reg", SYS, g ? "vc" : "gtaiv");
+        CHECK(!file_has(p, "VCFAST_CHEATS") && file_has(p, "\"VCFAST_DEDUP\"=\"4\""));
+    }
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.cheats_on == 0);
+    /* without the cap the row is hidden and ON does nothing */
+    a.m.cap_cheats = 0;
+    a.m.screen = JKS_HOME; a.m.focus = JKIV_HOME_SETTINGS;
+    jkiv_app_press(&a, JK_PAD_CROSS);
+    for (int i = 0; i < 20; i++) { jkiv_app_press(&a, JK_PAD_DOWN); CHECK(a.m.set_focus != JKIV_SET_CHEATS); }
+    jkiv_app_free(&a);
+    CHECK(!strcmp(JK_S_SET_CHEATS, "CHEAT MENU (L3+R3)"));
+}
+
+/* r17: the tier lines, the 60 entry (the only mode), the limits */
+static void r17_engine_lines(void)
+{
+    JkivEngine e;
+    char set[400], why[300] = "";
+    static JkivCompose c;
+    snprintf(set, sizeof set, "%s/engines/std-38", FILES);
+    CHECK(jkiv_engine_load(set, &e, why, sizeof why) == 0);
+    for (int g = 0; g < 2; g++)
+        for (int ch = 0; ch < 2; ch++)
+            for (int l = 0; l < 4; l++) {
+                JkivComposeIn in = { g ? "vc" : "gtaiv", 1, 1, l >> 1, l & 1, "/data/JKIV/System", "/data/JKIV/Logs", ch };
+                CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
+                const char *ph = NULL, *ov = NULL, *la = NULL, *mp = NULL, *cheat = NULL;
+                int grid = 0, cap = 0;
+                for (int i = 0; i < c.nenv; i++) {
+                    const char *n = c.env[i].name, *v = c.env[i].val;
+                    if (!strcmp(n, "VCFAST_PHYSHELP")) ph = v;
+                    if (!strcmp(n, "VCFAST_OVERLAPREAD")) ov = v;
+                    if (!strcmp(n, "VCFAST_LOADALL")) la = v;
+                    if (!strcmp(n, "VCFAST_MOVIEPIPE")) mp = v;
+                    if (!strcmp(n, "VCFAST_CHEATS")) cheat = v;
+                    grid |= !strcmp(n, "VCFAST_FRAMEGRID");
+                    cap |= !strcmp(n, "VCFAST_BINKCAP");
+                    CHECK(!strncmp(n, "DXVK_", 5) || !strncmp(n, "VCFAST_", 7) || !strncmp(n, "JKIV_", 5));   /* the reg filter */
+                }
+                if (!g) CHECK(ph && !strcmp(ph, "1") && ov && !strcmp(ov, "1") && la && !strcmp(la, "2") && !mp);
+                else CHECK(!ph && !ov && !la && mp && !strcmp(mp, "1"));
+                CHECK(!grid && !cap);                               /* fps60: no frame grid, no Bink cap */
+                CHECK(ch ? cheat && !strcmp(cheat, "1") : !cheat);
+                CHECK(c.npenv <= 5 && strlen(c.server_env) <= 259);
+                CHECK(!strcmp(c.conf, "conf60") && strstr(c.server_env, "DXVK_PS4_PACE=60v/4000/12/2/4/5000"));
+            }
+    /* the general tier: no tier lines, the cheat line only when ON */
+    JkivComposeIn gen = { "gtaiv", 0, 1, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
+    CHECK(jkiv_compose(&e, &gen, &c, why, sizeof why) == 0);
+    for (int i = 0; i < c.nenv; i++) CHECK(strncmp(c.env[i].name, "VCFAST_", 7));
+    /* the shipped engine.ini: [fps60] keeps unset FRAMEGRID, the 30 entry is unchanged, no BINKCAP anywhere */
+    char p[600];
+    snprintf(p, sizeof p, "%s/engine.ini", set);
+    CHECK(file_has(p, "[fps60]\nconf = conf60\nsenv = DXVK_PS4_PACE=60v/4000/12/2/4/5000\nunset = VCFAST_FRAMEGRID\n"));
+    CHECK(file_has(p, "[fps30]\nconf = conf30\n") && !file_has(p, "BINKCAP") && !file_has(p, "FRAMEGRID=movie"));
+    CHECK(file_has(p, "xliveless = XLivelessAddon.asi ") && file_has(p, "xliveless_ini = XLivelessAddon.ini "));
+    {   /* review #14: the shipped engine.ini has no comment line and no bench / dev word (they stay in engine.ini.in) */
+        FILE *fp = fopen(p, "r");
+        char ln[600];
+        int lines = 0, bad = 0;
+        while (fp && fgets(ln, sizeof ln, fp)) {
+            lines++;
+            if (ln[0] == ';' || ln[0] == '#' || strstr(ln, " ;")) bad++;
+            char low[600];
+            size_t k = 0;
+            for (; ln[k] && k + 1 < sizeof low; k++) low[k] = (char)tolower((unsigned char)ln[k]);
+            low[k] = 0;
+            static const char *const W[] = { "bench", ".238", "owner_", "arm ", "arms", "smooth-", "evidence", "/mnt/", NULL };
+            for (const char *const *w = W; *w; w++) if (strstr(low, *w)) bad++;
+        }
+        if (fp) fclose(fp);
+        CHECK(lines > 50 && bad == 0);
+        char inp[600];
+        snprintf(inp, sizeof inp, "%s/../engines/std-38/engine.ini.in", JK_ROOT_DIR);
+        CHECK(file_has(inp, "; Source of every value: bench/arms"));   /* the notes are in the repo only */
+    }
+    CHECK(file_has(p, "asi_loader = xlive.dll ") && file_has(p, "[cheats.on]\nenv = VCFAST_CHEATS=1\n"));
+    jkiv_engine_free(&e);
+}
+
+/* r17: plugins known to crash on PS4 (tester 2026-12-18): a warning listing them; nothing is moved or deleted */
+static void r17_plugin_warning(void)
+{
+    char buf[512];
+    tmp_put(ROOT, "GTAIV/ScriptHookDotNet.asi", "x");
+    tmp_put(ROOT, "GTAIV/Scripts/Trainer.net.dll", "x");
+    tmp_put(ROOT, "GTAIV/Scripts/keep.lua", "x");
+    tmp_put(ROOT, "GTAIV/plugins/DISCORD_RPC.asi", "x");
+    tmp_put(ROOT, "GTAIV/plugins/ScriptHookHook.dll", "x");
+    tmp_put(ROOT, "GTAIV/plugins/GTAIV.EFLC.FusionFix.asi", "ff");
+    char dir[600];
+    snprintf(dir, sizeof dir, "%s/GTAIV", ROOT);
+    CHECK(jkiv_plugin_check(dir, buf, sizeof buf, NULL) == 4);
+    CHECK(strstr(buf, "ScriptHookDotNet.asi") && strstr(buf, "Scripts/Trainer.net.dll") && strstr(buf, "plugins/DISCORD_RPC.asi"));
+    CHECK(strstr(buf, "plugins/ScriptHookHook.dll") && !strstr(buf, "FusionFix") && !strstr(buf, "keep.lua"));
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(a.m.g[0].plugins_warn[0] && strstr(a.m.g[0].plugins_warn, "Trainer.net.dll") && !a.m.g[1].plugins_warn[0]);
+    /* coordinator r17: the ones r14 sets aside at PLAY are named as such, "remove" only for the others */
+    CHECK(strstr(a.m.g[0].plugins_warn, "ScriptHookDotNet.asi") && !strstr(a.m.g[0].plugins_warn, "DISCORD_RPC")
+          && !strstr(a.m.g[0].plugins_warn, "ScriptHookHook"));
+    CHECK(strstr(a.m.g[0].aside_warn, "DISCORD_RPC.asi") && strstr(a.m.g[0].aside_warn, "ScriptHookHook.dll")
+          && !strstr(a.m.g[0].aside_warn, "Trainer") && !a.m.g[1].aside_warn[0]);
+    {
+        char t2[400];
+        snprintf(t2, sizeof t2, JK_S_CHIP_ASIDE, a.m.g[0].aside_warn);
+        CHECK(strstr(t2, "Not supported on PS4, set aside at PLAY: ") == t2);
+    }
+    CHECK(jkiv_plugin_check(dir, buf, sizeof buf, NULL) == 4);
+    char w[400];
+    snprintf(w, sizeof w, JK_S_CHIP_PLUGINS, a.m.g[0].plugins_warn);
+    CHECK(strstr(w, "May crash on PS4: remove ") == w);
+    /* the scan moves nothing: every file is still there after the home screen and a rescan */
+    jkiv_app_press(&a, JK_PAD_SQUARE);
+    CHECK(tmp_exists(ROOT, "GTAIV/ScriptHookDotNet.asi") && tmp_exists(ROOT, "GTAIV/Scripts/Trainer.net.dll"));
+    CHECK(tmp_exists(ROOT, "GTAIV/plugins/DISCORD_RPC.asi") && tmp_exists(ROOT, "GTAIV/plugins/ScriptHookHook.dll"));
+    /* PLAY: r14 sets those two aside (as the warning said); the others stay and keep their "remove" line */
+    char why[300] = "";
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) < 0 && !strcmp(a.m.msg_head, JK_S_ASIDE_HEAD));
+    CHECK(!tmp_exists(ROOT, "GTAIV/plugins/DISCORD_RPC.asi") && !tmp_exists(ROOT, "GTAIV/plugins/ScriptHookHook.dll"));
+    jkiv_app_free(&a);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    CHECK(!a.m.g[0].aside_warn[0] && strstr(a.m.g[0].plugins_warn, "Trainer.net.dll") && strstr(a.m.g[0].plugins_warn, "ScriptHookDotNet.asi"));
+    CHECK(tmp_exists(ROOT, "GTAIV/ScriptHookDotNet.asi") && tmp_exists(ROOT, "GTAIV/Scripts/Trainer.net.dll"));
+    CHECK(jkiv_app_restore_set_aside(&a, JKIV_GTAIV) == 2);
+    jkiv_app_free(&a);
+    static const char *const RM[] = { "ScriptHookDotNet.asi", "Scripts/Trainer.net.dll", "Scripts/keep.lua", "plugins/DISCORD_RPC.asi",
+                                      "plugins/ScriptHookHook.dll", "plugins/GTAIV.EFLC.FusionFix.asi", NULL };
+    for (const char *const *r = RM; *r; r++) { char p[700]; snprintf(p, sizeof p, "%s/GTAIV/%s", ROOT, *r); unlink(p); }
+    CHECK(jkiv_plugin_check(dir, buf, sizeof buf, NULL) == 0 && !buf[0]);
+    /* r17 prod rule: no other-project word in any player text added this round */
+    const char *const TXT[] = { JK_S_NOTE_VERSION, JK_S_CHIP_CE, JK_S_CHIP_PLUGINS, JK_S_SET_CHEATS, JK_S_HINT_CHEATS, JK_S_FPS_AUTO,
+                                JK_S_FPS_AUTO_LONG, JK_S_REC_LINE, JK_S_G_IV, NULL };
+    static const char *const BAD[] = { "blur", "jkflow", "jk4speed", "nfs", "prospero", NULL };
+    for (const char *const *t = TXT; *t; t++) {
+        char low[400];
+        size_t k = 0;
+        for (; (*t)[k] && k + 1 < sizeof low; k++) low[k] = (char)tolower((unsigned char)(*t)[k]);
+        low[k] = 0;
+        for (const char *const *b = BAD; *b; b++) CHECK(!strstr(low, *b));
+    }
+}
+
 /* r15: the app makes JKIV folders as its own uid; FTP (another uid) must still write there */
 static void player_dirs_open_for_ftp(void)
 {
@@ -1166,6 +1882,15 @@ int main(void)
     RUN(set_aside_mods);
     RUN(player_dirs_open_for_ftp);
     RUN(missing_vc_requirements_block_play);
+    RUN(r17_complete_edition_note);
+    RUN(r17_asi_loader_install);
+    RUN(r17_vc_loader_install);
+    RUN(r17_saves_follow_addon);
+    RUN(r17_ff_lay_on);
+    RUN(r17_save_import_profiles);
+    RUN(r17_cheat_toggle);
+    RUN(r17_engine_lines);
+    RUN(r17_plugin_warning);
     RUN(goldens);
     tmp_rm_rf(T);
     return jk_test_report("test_jkiv");

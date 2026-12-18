@@ -118,6 +118,7 @@ static void prefix_dir(const JkivApp *a, int g, char *out, size_t cap) { pathf(o
 static void save_game_settings(JkivApp *a, int g);
 static int ci_path(const char *dir, const char *rel, char *out, size_t cap);
 static int aside_count(const JkivApp *a, int g);
+static void stamp_now(JkivApp *a, char *out, size_t cap);
 static void game_state(const JkivApp *a, int g, const char *f, char *out, size_t cap) { pathf(out, cap, "%s/games/%s/%s", a->s->system_root, GKEY[g], f); }
 static void seed_dir(const JkivApp *a, char *out, size_t cap) { pathf(out, cap, "%s/seed", a->s->files_dir); }
 
@@ -243,6 +244,243 @@ static void strip_journal(char *t)
     *w = 0;
 }
 
+static int aside_name(int where, const char *n);
+/* r14's set-aside list (moved at PLAY): plugins/ names, and the folder's own (where 0) */
+static int aside_moved(int where, const char *n) { return where <= 1 && aside_name(where, n); }
+/* the r14 set-aside candidates still in the folder or its plugins/ (moved at the next PLAY) */
+static void aside_pending(const JkivGameView *v, char *list, size_t cap)
+{
+    list[0] = 0;
+    if (v->found != 1 || !v->dir[0]) return;
+    for (int w = 0; w < 2; w++) {
+        char dir[1024];
+        if (w == 0) jkiv_cpy(dir, sizeof dir, v->dir);
+        else if (ci_path(v->dir, "plugins", dir, sizeof dir) != 0 || !jk_fs_is_dir(dir)) continue;
+        DIR *dp = opendir(dir);
+        if (!dp) continue;
+        struct dirent *e;
+        while ((e = readdir(dp))) {
+            if (!aside_name(w, e->d_name)) continue;
+            size_t l = strlen(list), nl = strlen(e->d_name);
+            if (l + nl + 3 >= cap) continue;
+            if (l) { memcpy(list + l, ", ", 2); l += 2; }
+            memcpy(list + l, e->d_name, nl + 1);
+        }
+        closedir(dp);
+    }
+}
+
+/* r17: the Games for Windows Live replacement (owner 2026-12-18: JKIV ships Ultimate ASI Loader and XLivelessAddon; the
+ * console showed UAL alone stops 1.0.8.0 with a fatal error). Owner (r17 requirement 5): files of value to our work are
+ * laid on at PLAY like vcfast.asi. For a 1.0.8.0 exe that imports xlive.dll (IV image in GTA IV, VCANGE image in VC),
+ * with the set's switch on ([cap] asi_loader = 1), each of these is made JKIV's when it is missing or different:
+ *   xlive.dll                    Ultimate ASI Loader   (component asi_loader)
+ *   plugins/XLivelessAddon.asi   XLivelessAddon        (component xliveless; an addon already in the folder itself is
+ *                                                       the one replaced, so it never loads twice)
+ *   plugins/XLivelessAddon.ini   the stock pack ini    (component xliveless_ini, next to the addon; only when the
+ *                                                       player has none, so the player's settings survive)
+ * The file name of a file already there (any letter case) is kept. A different file there is backed up first
+ * (System/backup/<g>/<stamp>/...) and journaled; REMOVE puts the player's file back exactly, or takes JKIV's out. */
+static int xlive_set_ok(const JkivApp *a, int g)
+{
+    const JkivGameView *v = &a->m.g[g];
+    if (!a->eng_ok || !a->eng.cap_asi_loader || v->found != 1) return 0;
+    if (v->exe.state != JKIV_EXE_OK || !v->exe.recommended || !v->exe.variant) return 0;
+    if (strcmp(v->exe.variant, g == JKIV_VC ? "vc" : "iv")) return 0;
+    return v->exe.imports_xlive;
+}
+
+static int comp_ok(const JkivApp *a, const char *name)
+{
+    char src[512], sha[65];
+    return jkiv_engine_component(&a->eng, name, src, sizeof src, sha) == 0;
+}
+
+/* the three places (relative to the game folder), each keeping the spelling of a file already there */
+static void xlive_targets(const JkivGameView *v, char xl[300], char asi[300], char ini[300])
+{
+    char real[1024];
+    const char *b;
+    snprintf(xl, 300, "xlive.dll");
+    if (ci_path(v->dir, "xlive.dll", real, sizeof real) == 0 && (b = strrchr(real, '/'))) snprintf(xl, 300, "%s", b + 1);
+    char pd[256] = "plugins", pl[1024];
+    if (ci_path(v->dir, "plugins", pl, sizeof pl) == 0 && jk_fs_is_dir(pl) && (b = strrchr(pl, '/'))) snprintf(pd, sizeof pd, "%s", b + 1);
+    char dir[256];
+    snprintf(dir, sizeof dir, "%s", pd);
+    snprintf(asi, 300, "%s/XLivelessAddon.asi", pd);
+    char rel[300];
+    snprintf(rel, sizeof rel, "%s/XLivelessAddon.asi", pd);
+    if (ci_path(v->dir, rel, real, sizeof real) == 0 && (b = strrchr(real, '/'))) snprintf(asi, 300, "%s/%s", pd, b + 1);
+    else if (ci_path(v->dir, "XLivelessAddon.asi", real, sizeof real) == 0 && (b = strrchr(real, '/'))) {
+        snprintf(asi, 300, "%s", b + 1);   /* the player's addon in the folder itself */
+        dir[0] = 0;
+    }
+    snprintf(rel, sizeof rel, "%s%sXLivelessAddon.ini", dir, dir[0] ? "/" : "");
+    snprintf(ini, 300, "%s", rel);
+    if (ci_path(v->dir, rel, real, sizeof real) == 0 && (b = strrchr(real, '/'))) snprintf(ini, 300, "%s%s%s", dir, dir[0] ? "/" : "", b + 1);
+}
+
+/* 1: <dir>/<rel> is missing or not the component's file */
+static int overlay_needed(const JkivApp *a, int g, const char *comp, const char *rel)
+{
+    char src[512], sha[65], dst[1024], got[65];
+    if (jkiv_engine_component(&a->eng, comp, src, sizeof src, sha) != 0 || jk_fs_join(dst, sizeof dst, a->m.g[g].dir, rel) != 0) return 0;
+    return !(jk_fs_exists(dst) && jk_fs_sha256(dst, got, NULL) == 0 && !strcmp(got, sha));
+}
+
+/* what PLAY would lay on (each file hashed once): *loader = xlive.dll, *xla = the addon or (when the player has none) the ini */
+static void xlive_plan(const JkivApp *a, int g, int *loader, int *xla)
+{
+    char xl[300], asi[300], ini[300], ip[1024];
+    *loader = *xla = 0;
+    if (!xlive_set_ok(a, g)) return;
+    xlive_targets(&a->m.g[g], xl, asi, ini);
+    *loader = overlay_needed(a, g, "asi_loader", xl);
+    int ini_missing = jk_fs_join(ip, sizeof ip, a->m.g[g].dir, ini) == 0 && !jk_fs_exists(ip);
+    *xla = overlay_needed(a, g, "xliveless", asi) || (ini_missing && comp_ok(a, "xliveless_ini"));
+}
+
+/* install.txt: one more "journal ..." line (the record part stays as it is) */
+static int journal_add(JkivApp *a, int g, const char *line)
+{
+    char ip[512];
+    game_state(a, g, "install.txt", ip, sizeof ip);
+    size_t ol = 0;
+    char *old = jk_fs_read(ip, 1 << 20, &ol);
+    size_t cap = (old ? ol : 0) + strlen(line) + 2;
+    char *t = malloc(cap);
+    if (!t) { free(old); return -1; }
+    size_t n = old ? (size_t)snprintf(t, cap, "%s", old) : 0;
+    if (n && t[n - 1] != '\n') t[n++] = '\n';
+    snprintf(t + n, cap - n, "%s", line);
+    free(old);
+    int rc = write_text(ip, t);
+    free(t);
+    return rc;
+}
+
+static int backup_path(JkivApp *a, int g, const char *stamp, const char *rel, char *out, size_t cap, char *bk, size_t bkcap);
+static int ini_value(const char *path, const char *key, char *out, size_t cap);
+static void newest_save(const char *dir, int depth, time_t *best, char *out, size_t cap);
+static int count_saves(const char *dir, int depth);
+static int is_save(const char *n);
+
+/* lay component comp on <game dir>/<rel>. Order (review #5): a different file there is backed up, then the journal line
+ * is written (no line = nothing replaced: the player's file stays), then JKIV's copy goes in; a failed copy puts the
+ * player's file back from its backup. A folder JKIV makes for it is journaled too (REMOVE takes it out when empty).
+ * 1 laid on, 0 already JKIV's, -1 failed */
+static int overlay_file(JkivApp *a, int g, const char *comp, const char *rel)
+{
+    JkivGameView *v = &a->m.g[g];
+    char src[512], sha[65], dst[1024], stamp[40], before[65] = "none", bk[600] = "-", bfull[1024] = "", line[1000], got[65];
+    if (!overlay_needed(a, g, comp, rel)) return 0;
+    if (jkiv_engine_component(&a->eng, comp, src, sizeof src, sha) != 0 || jk_fs_join(dst, sizeof dst, v->dir, rel) != 0) return -1;
+    stamp_now(a, stamp, sizeof stamp);
+    const char *sl = strchr(rel, '/');
+    if (sl && (size_t)(sl - rel) < 256) {
+        char top[256], tp[1300];
+        memcpy(top, rel, (size_t)(sl - rel)); top[sl - rel] = 0;
+        if (pathf(tp, sizeof tp, "%s/%s", v->dir, top) == 0 && !jk_fs_is_dir(tp)) {
+            snprintf(line, sizeof line, "journal %s/ before none after dir backup - at %s\n", top, stamp);
+            if (journal_add(a, g, line) != 0) return -1;
+        }
+    }
+    if (jk_fs_exists(dst)) {
+        if (jk_fs_sha256(dst, got, NULL) != 0) return -1;
+        snprintf(before, sizeof before, "%s", got);
+        if (backup_path(a, g, stamp, rel, bfull, sizeof bfull, bk, sizeof bk) != 0 || jk_fs_mkdir_parent(bfull) != 0
+            || jk_fs_copy_checked(dst, bfull, got) != 0)
+            return -1;
+    }
+    snprintf(line, sizeof line, "journal %s before %s after %s backup %s at %s\n", rel, before, sha, bk, stamp);
+    if (journal_add(a, g, line) != 0) { logf_(a, "%s %s: journal not written, %s left as it is", comp, GKEY[g], rel); return -1; }
+    if (jk_fs_mkdir_parent(dst) != 0 || jk_fs_copy_checked(src, dst, sha) != 0) {
+        if (strcmp(before, "none")) (void)jk_fs_copy_checked(bfull, dst, before);
+        else (void)jk_fs_remove(dst);
+        return -1;
+    }
+    logf_(a, "%s %s: %s laid on (%.8s, was %.8s)", comp, GKEY[g], rel, sha, before);
+    return 1;
+}
+
+/* review #8: the first time XLivelessAddon goes into a folder that had none, the game starts keeping its saves in the
+ * ini's CustomSavePath (stock "Profiles"). When that folder has no save yet and the prefix's save folder has some, they
+ * are COPIED there (the originals stay); each copy is journaled in games/<g>/saves-copied.txt */
+static void xla_copy_saves(JkivApp *a, int g, const char *inirel)
+{
+    JkivGameView *v = &a->m.g[g];
+    char ini[1024], val[256], xp[1024], pd[512], users[700], from[1024] = "", stamp[40], jp[512];
+    time_t best = -1;
+    if (jk_fs_join(ini, sizeof ini, v->dir, inirel) != 0 || ini_value(ini, "CustomSavePath", val, sizeof val) != 0 || !val[0]
+        || strchr(val, ':') || strstr(val, "..") || val[0] == '/' || val[0] == '\\')
+        return;
+    for (char *c = val; *c; c++) if (*c == '\\') *c = '/';
+    if (ci_path(v->dir, val, xp, sizeof xp) != 0 && pathf(xp, sizeof xp, "%s/%s", v->dir, val) != 0) return;
+    if (jk_fs_is_dir(xp) && count_saves(xp, 0) > 0) return;
+    prefix_dir(a, g, pd, sizeof pd);
+    if (pathf(users, sizeof users, "%s/drive_c/users", pd) != 0) return;
+    newest_save(users, 0, &best, from, sizeof from);
+    if (!from[0] || jk_fs_mkdir_p(xp) != 0) return;
+    stamp_now(a, stamp, sizeof stamp);
+    game_state(a, g, "saves-copied.txt", jp, sizeof jp);
+    DIR *dp = opendir(from);
+    if (!dp) return;
+    struct dirent *e;
+    char add[4096] = "";
+    size_t al = 0;
+    int n = 0;
+    while ((e = readdir(dp))) {
+        char s[1300], d[1300], sha[65];
+        struct stat st;
+        if (!is_save(e->d_name) || pathf(s, sizeof s, "%s/%s", from, e->d_name) != 0 || lstat(s, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        if (pathf(d, sizeof d, "%s/%s", xp, e->d_name) != 0 || jk_fs_exists(d) || jk_fs_sha256(s, sha, NULL) != 0) continue;
+        if (jk_fs_copy_checked(s, d, sha) != 0) continue;
+        n++;
+        if (al + 200 < sizeof add) al += (size_t)snprintf(add + al, sizeof add - al, "copy %s/%s sha %s from the prefix at %s\n", val, e->d_name, sha, stamp);
+    }
+    closedir(dp);
+    if (!n) return;
+    size_t ol = 0;
+    char *old = jk_fs_read(jp, 1 << 20, &ol);
+    size_t cap = (old ? ol : 0) + al + 2;
+    char *nt = malloc(cap);
+    if (nt) { snprintf(nt, cap, "%s%s", old ? old : "", add); if (write_text(jp, nt) != 0) logf_(a, "saves %s: copy journal not written", GKEY[g]); }
+    free(nt); free(old);
+    logf_(a, "saves %s: %d saves copied from the prefix into %s (originals kept)", GKEY[g], n, val);
+}
+
+/* how many files were laid on now (names added to list), -1 failed */
+static int put_loader(JkivApp *a, int g, char *list, size_t cap)
+{
+    JkivGameView *v = &a->m.g[g];
+    if (!xlive_set_ok(a, g)) return 0;
+    char t[3][300];
+    xlive_targets(v, t[0], t[1], t[2]);
+    int had_addon = jkiv_has_xliveless(v->dir), addon_new = 0;
+    static const char *const COMP[3] = { "asi_loader", "xliveless", "xliveless_ini" };
+    int n = 0;
+    for (int i = 0; i < 3; i++) {
+        if (!comp_ok(a, COMP[i])) continue;
+        char ex[1024];
+        if (i == 2 && jk_fs_join(ex, sizeof ex, v->dir, t[i]) == 0 && jk_fs_exists(ex)) continue;   /* the player's ini stays */
+        int r = overlay_file(a, g, COMP[i], t[i]);
+        if (r < 0) return -1;
+        if (i == 1 && r) addon_new = !had_addon;
+        if (r && list) {
+            const char *b = strrchr(t[i], '/');
+            snprintf(list + strlen(list), cap - strlen(list), "%s%s", list[0] ? ", " : "", b ? b + 1 : t[i]);
+        }
+        n += r;
+    }
+    if (addon_new) xla_copy_saves(a, g, t[2]);
+    v->loader_put = v->xla_put = 0;
+    if (n) {
+        v->no_asi_loader = v->loader_missing = 0;
+        v->iv_req = jkiv_iv_requirements(v->dir, &v->exe);
+    }
+    return n;
+}
+
 static void scan_game(JkivApp *a, int g)
 {
     JkivGameView *v = &a->m.g[g];
@@ -253,8 +491,20 @@ static void scan_game(JkivApp *a, int g)
     }
     v->req_missing = g == JKIV_VC ? jkiv_vc_requirements(v->dir, &v->exe) : 0;
     /* the extra patches (vcfast.asi) load through an ASI loader (Ultimate ASI Loader as xlive.dll or dinput8.dll) */
-    v->no_asi_loader = v->exe.state == JKIV_EXE_OK && !has_ci(v->dir, "xlive.dll") && !has_ci(v->dir, "dinput8.dll");
-    v->loader_missing = g == JKIV_GTAIV && v->exe.recommended && v->no_asi_loader;
+    v->no_asi_loader = v->exe.state == JKIV_EXE_OK && !jkiv_asi_loader_present(v->dir, &v->exe);
+    v->iv_req = g == JKIV_GTAIV ? jkiv_iv_requirements(v->dir, &v->exe) : 0;
+    xlive_plan(a, g, &v->loader_put, &v->xla_put);
+    if (g == JKIV_VC && v->loader_put) v->req_missing &= ~JKIV_REQ_LOADER;   /* r17: PLAY supplies the ASI loader */
+    if (xlive_set_ok(a, g) && comp_ok(a, "xliveless")) v->iv_req = 0;   /* JKIV lays the addon on at PLAY: refused only when it cannot */
+    v->loader_missing = g == JKIV_GTAIV && v->exe.recommended && v->no_asi_loader && !v->loader_put;
+    /* r17: plugins known to crash on PS4: the ones r14 sets aside at PLAY are named as such, the rest only warned about */
+    (void)jkiv_plugin_check(v->dir, v->plugins_warn, sizeof v->plugins_warn, aside_moved);
+    aside_pending(v, v->aside_warn, sizeof v->aside_warn);
+    /* r17: another Ultimate ASI Loader under a proxy name this exe loads, next to xlive.dll: every ASI would load twice.
+     * PLAY sets it aside when JKIV lays its own loader on (review #6); the line says so until then */
+    v->other_loader[0] = 0;
+    if (v->exe.state == JKIV_EXE_OK && (v->loader_put || has_ci(v->dir, "xlive.dll")))
+        (void)jkiv_other_ual(v->dir, v->exe.ual_imports, v->other_loader, sizeof v->other_loader);
     char st[512];
     game_state(a, g, "settings.ini", st, sizeof st);
     /* r11 (owner): Up to 60 FPS is the default. Settings without fpsv=2 hold the old default (30): moved to 60
@@ -265,7 +515,9 @@ static void scan_game(JkivApp *a, int g)
     if (!a->eng.cap_fps60) v->fps60 = 0;
     if (!a->eng.cap_fps30) v->fps60 = a->eng.cap_fps60 ? 1 : 0;
     if (!a->eng.cap_hud) v->hud = 0;
-    if (fpsv < 2 && jk_fs_exists(st)) save_game_settings(a, g);
+    /* r17: one frame mode (cap fps30 = 0): a saved r16 "30 FPS lock" resolves to it and is saved so */
+    int stale30 = fpsv >= 2 && !a->eng.cap_fps30 && ini_int(st, "fps60", 1) != 1;
+    if ((fpsv < 2 || stale30) && jk_fs_exists(st)) save_game_settings(a, g);
     v->installed = JKIV_INST_NONE;
     if (a->eng_ok && v->exe.state == JKIV_EXE_OK) {
         char want[1024], ip[512];
@@ -314,6 +566,7 @@ static void refresh(JkivApp *a)
     char p[512];
     pathf(p, sizeof p, "%s/settings.ini", a->s->system_root);
     a->m.logs_on = a->eng.cap_logs && ini_int(p, "logs", 0) == 1;
+    a->m.cheats_on = a->eng.cap_cheats && ini_int(p, "cheats", 0) == 1;   /* r17: default off */
     count_logs(a);
 }
 
@@ -329,7 +582,7 @@ static void save_logs_setting(JkivApp *a)
 {
     char p[512], t[32];
     pathf(p, sizeof p, "%s/settings.ini", a->s->system_root);
-    snprintf(t, sizeof t, "logs=%d\n", a->m.logs_on);
+    snprintf(t, sizeof t, "logs=%d\ncheats=%d\n", a->m.logs_on, a->m.cheats_on);
     if (write_text(p, t) != 0) logf_(a, "settings not saved: %s", p);
 }
 
@@ -517,25 +770,33 @@ static int install_game(JkivApp *a, int g)
 
 /* ---- FusionFix (design 7) -------------------------------------------------------------- */
 
-static int ff_use_jkiv(JkivApp *a, int g)
+static void add_name(char *list, size_t cap, const char *name);
+
+/* r17 (owner requirement 5): a clean folder gets the full JKIV setup with no menu step, so PLAY and RE-APPLY lay JKIV's
+ * FusionFix on (sha-checked per files.txt), unless the player chose USE MINE (games/<g>/ff-choice.txt = mine). A
+ * different player file is backed up (one backup set per game, the first one kept) and journaled ("put" lines in
+ * games/<g>/fusionfix.txt); USE MINE and REMOVE put the player's files back. The player's GTAIV.EFLC.FusionFix.cfg is
+ * never replaced: ours goes in only when there is none (the two PLAY line edits apply either way). An existing file is
+ * written under its own spelling. Returns how many files were laid on (names in list), -1 failed. */
+static int ff_lay_on(JkivApp *a, int g, char *list, size_t lcap)
 {
     JkivGameView *v = &a->m.g[g];
     char **rel = NULL, **sha = NULL;
     int n = ff_list(a, g, &rel, &sha);
-    if (n <= 0) { ff_free(rel, sha, n); return message(a, JK_S_FF_HEAD, 1, "%s", JK_S_FF_NOT_SHIPPED); }
+    if (n <= 0) { ff_free(rel, sha, n); return 0; }
     static char jtext[1 << 18];   /* the journal: one "put" line per file we placed */
     char stamp[40], journal[512], bs[96] = "";
     jtext[0] = 0;
     stamp_now(a, stamp, sizeof stamp);
     size_t jl = 0;
-    int rc = 0;
-    /* an earlier USE JKIV'S: keep its "put" lines and its backup (the player's originals) */
+    int rc = 0, laid = 0;
+    /* an earlier lay-on: keep its "put" lines and its backup (the player's originals) */
     game_state(a, g, "fusionfix.txt", journal, sizeof journal);
     size_t olen = 0;
     char *old = jk_fs_read(journal, 1 << 20, &olen);
     char *save = NULL;
     for (char *ln = old ? strtok_r(old, "\n", &save) : NULL; ln; ln = strtok_r(NULL, "\n", &save)) {
-        if (!strncmp(ln, "put ", 4) && jl + strlen(ln) + 2 < sizeof jtext) jl += (size_t)snprintf(jtext + jl, sizeof jtext - jl, "%s\n", ln);
+        if ((!strncmp(ln, "put ", 4) || !strncmp(ln, "dir ", 4)) && jl + strlen(ln) + 2 < sizeof jtext) jl += (size_t)snprintf(jtext + jl, sizeof jtext - jl, "%s\n", ln);
         else if (!strncmp(ln, "backup ", 7) && !bs[0]) jkiv_cpy(bs, sizeof bs, ln + 7);
     }
     free(old);
@@ -543,12 +804,25 @@ static int ff_use_jkiv(JkivApp *a, int g)
     for (int i = 0; i < n && rc == 0; i++) {
         char src[1024], dst[1024], got[65], before[65], bk[600], line[460];
         pathf(src, sizeof src, "%s/fusionfix/%s/%s", a->s->files_dir, GKEY[g], rel[i]);
-        if (jk_fs_join(dst, sizeof dst, v->dir, rel[i]) != 0) { rc = -1; break; }
+        if (ci_path(v->dir, rel[i], dst, sizeof dst) != 0 && jk_fs_join(dst, sizeof dst, v->dir, rel[i]) != 0) { rc = -1; break; }
+        const char *real = dst + strlen(v->dir) + 1;   /* the spelling on disk: backup, journal and restore use it */
         size_t rl = strlen(rel[i]);
         if (rl > 4 && !strcasecmp(rel[i] + rl - 4, ".cfg") && jk_fs_exists(dst)) continue;   /* the player's settings stay */
         if (jk_fs_exists(dst) && jk_fs_sha256(dst, got, NULL) == 0 && !strcmp(got, sha[i])) continue;   /* already ours: not "put" */
-        if (backup_then_copy(a, g, src, dst, sha[i], bs, rel[i], before, bk, sizeof bk) != 0) { rc = -1; break; }
-        snprintf(line, sizeof line, "put %s\n", rel[i]);
+        {   /* a folder JKIV makes (plugins/, update/ ...) goes again at USE MINE / REMOVE when it is empty */
+            char top[300], tp[1300];
+            size_t tl = strcspn(real, "/");
+            if (real[tl] == '/' && tl < sizeof top) {
+                memcpy(top, real, tl); top[tl] = 0;
+                snprintf(line, sizeof line, "dir %s\n", top);
+                if (pathf(tp, sizeof tp, "%s/%s", v->dir, top) == 0 && !jk_fs_is_dir(tp) && !strstr(jtext, line) && jl + strlen(line) < sizeof jtext)
+                    jl += (size_t)snprintf(jtext + jl, sizeof jtext - jl, "%s", line);
+            }
+        }
+        if (backup_then_copy(a, g, src, dst, sha[i], bs, real, before, bk, sizeof bk) != 0) { rc = -1; break; }
+        laid++;
+        if (list && laid <= 3) add_name(list, lcap, real);
+        snprintf(line, sizeof line, "put %s\n", real);
         if (!strstr(jtext, line)) {
             if (jl + strlen(line) >= sizeof jtext) { rc = -1; break; }
             jl += (size_t)snprintf(jtext + jl, sizeof jtext - jl, "%s", line);
@@ -556,9 +830,24 @@ static int ff_use_jkiv(JkivApp *a, int g)
     }
     ff_free(rel, sha, n);
     jl += (size_t)snprintf(jtext + jl, sizeof jtext - jl, "backup %s\n", bs);
-    if (write_text(journal, jtext) != 0) rc = -1;
-    if (rc != 0) return message(a, "E320", 1, "%s", JK_S_E310);
+    if (laid && write_text(journal, jtext) != 0) rc = -1;
+    if (laid) logf_(a, "fusionfix %s: %d files laid on", GKEY[g], laid);
     ff_detect(a, g);
+    return rc ? -1 : laid;
+}
+
+static void ff_choice(const JkivApp *a, int g, char *out, size_t cap) { game_state(a, g, "ff-choice.txt", out, cap); }
+static int ff_mine_chosen(const JkivApp *a, int g) { char p[512]; ff_choice(a, g, p, sizeof p); return jk_fs_exists(p); }
+
+static int ff_use_jkiv(JkivApp *a, int g)
+{
+    char **rel = NULL, **sha = NULL, cp[512];
+    int n = ff_list(a, g, &rel, &sha);
+    ff_free(rel, sha, n);
+    if (n <= 0) return message(a, JK_S_FF_HEAD, 1, "%s", JK_S_FF_NOT_SHIPPED);
+    ff_choice(a, g, cp, sizeof cp);
+    (void)jk_fs_remove(cp);   /* back to the default: PLAY keeps JKIV's FusionFix in place */
+    if (ff_lay_on(a, g, NULL, 0) < 0) return message(a, "E320", 1, "%s", JK_S_E310);
     return message(a, JK_S_FF_HEAD, 0, "%s", JK_S_FF_DONE);
 }
 
@@ -603,6 +892,19 @@ static int ff_use_mine(JkivApp *a, int g)
         char from[512];
         pathf(from, sizeof from, "%s/backup/%s/%s", a->s->system_root, GKEY[g], backup);
         restore_tree(a, from, v->dir, "");
+    }
+    {   /* r17: the folders JKIV made for its FusionFix go when they are empty again (rmdir never removes a file) */
+        size_t l2 = 0;
+        char *d2 = jk_fs_read(journal, 1 << 20, &l2);
+        char *sv = NULL;
+        for (char *ln = d2 ? strtok_r(d2, "\n", &sv) : NULL; ln; ln = strtok_r(NULL, "\n", &sv)) {
+            char dp[1024];
+            char probe[400];
+            snprintf(probe, sizeof probe, "%s/.jkiv-probe", ln + 4);
+            if (!strncmp(ln, "dir ", 4) && jk_fs_safe_path(v->dir, probe) == 0 && jk_fs_join(dp, sizeof dp, v->dir, ln + 4) == 0 && rmdir(dp) == 0)
+                logf_(a, "fusionfix %s: empty %s removed", GKEY[g], ln + 4);
+        }
+        free(d2);
     }
     (void)jk_fs_remove(journal);
     ff_detect(a, g);
@@ -668,19 +970,16 @@ int jkiv_app_repair(JkivApp *a, int g)
             add_name(list, sizeof list, "vcfast.asi");
         }
     }
-    /* JKIV's FusionFix, when it is the one in use (the player's .cfg settings stay) */
-    if (v->ff == JKIV_FF_JKIV) {
-        char **rel = NULL, **fsha = NULL;
-        int n = ff_list(a, g, &rel, &fsha);
-        for (int i = 0; i < n; i++) {
-            size_t rl = strlen(rel[i]);
-            if (rl > 4 && !strcasecmp(rel[i] + rl - 4, ".cfg")) continue;
-            char fsrc[1024];
-            if (pathf(fsrc, sizeof fsrc, "%s/fusionfix/%s/%s", a->s->files_dir, GKEY[g], rel[i]) != 0 || jk_fs_join(dst, sizeof dst, v->dir, rel[i]) != 0) continue;
-            if ((r = put_ours(fsrc, dst, fsha[i])) < 0) { ff_free(rel, fsha, n); return message(a, "E320", 1, "%s", JK_S_E310); }
-            if (r) { fixed++; add_name(list, sizeof list, rel[i]); }
-        }
-        ff_free(rel, fsha, n);
+    /* r17: JKIV's FusionFix laid on (backup + journal), unless the player chose USE MINE; the player's .cfg stays */
+    if (!ff_mine_chosen(a, g)) {
+        char ffl[200] = "";
+        if ((r = ff_lay_on(a, g, ffl, sizeof ffl)) < 0) return message(a, "E320", 1, "%s", JK_S_E310);
+        if (r) { fixed += r; add_name(list, sizeof list, ffl); }
+    }
+    {   /* r17: JKIV's ASI loader and XLivelessAddon, laid on like vcfast (the player's ini stays) */
+        char put[120] = "";
+        if ((r = put_loader(a, g, put, sizeof put)) < 0) return message(a, "E320", 1, "%s", JK_S_E310);
+        if (r) { fixed += r; add_name(list, sizeof list, put); }
     }
     {   /* r14: mods that stop the game on PS4, copied in again */
         char names[300];
@@ -805,6 +1104,37 @@ static int aside_count(const JkivApp *a, int g)
     return n;
 }
 
+/* one file of the game folder (src, rel = its path in the folder) to System/backup/<g>/set-aside/, journaled; 1 moved, -1 not */
+static int aside_move(JkivApp *a, int g, const char *src, const char *rel, const char *name, char *list, size_t cap)
+{
+    char bk[900], dst[1400], jp[512];
+    aside_journal(a, g, jp, sizeof jp);
+    /* a name set aside before (the player copied it in again) gets .2, .3, ...: nothing is overwritten */
+    int k = 1;
+    do {
+        if (k == 1) snprintf(bk, sizeof bk, "backup/%s/set-aside/%s", GKEY[g], rel);
+        else snprintf(bk, sizeof bk, "backup/%s/set-aside/%s.%d", GKEY[g], rel, k);
+        if (pathf(dst, sizeof dst, "%s/%s", a->s->system_root, bk) != 0) return -1;
+    } while (jk_fs_exists(dst) && ++k < 100);
+    if (jk_fs_rename(src, dst) != 0 && (jk_fs_mkdir_parent(dst) != 0 || jk_fs_copy_checked(src, dst, NULL) != 0 || jk_fs_remove(src) != 0)) {
+        logf_(a, "set-aside %s: %s could not be moved", GKEY[g], rel);
+        if (list && cap) jkiv_cpy(list, cap, rel);
+        return -1;
+    }
+    size_t jl = 0;
+    char *old = jk_fs_read(jp, 1 << 20, &jl);
+    size_t need = jl + strlen(rel) + strlen(bk) + 16;
+    char *nt = malloc(need);
+    if (nt) {
+        snprintf(nt, need, "%saside\t%s\t%s\n", old ? old : "", rel, bk);
+        if (jk_fs_mkdir_parent(jp) != 0 || write_text(jp, nt) != 0) logf_(a, "set-aside %s: journal not written", GKEY[g]);
+    }
+    free(nt); free(old);
+    if (list && cap) add_name(list, cap, name);
+    logf_(a, "set-aside %s: %s -> %s", GKEY[g], rel, bk);
+    return 1;
+}
+
 int jkiv_app_set_aside(JkivApp *a, int g, char *list, size_t cap)
 {
     JkivGameView *v = &a->m.g[g];
@@ -818,8 +1148,6 @@ int jkiv_app_set_aside(JkivApp *a, int g, char *list, size_t cap)
         snprintf(pre[nl], sizeof pre[0], "%s/", b ? b + 1 : "plugins");
         where[nl++] = 1;
     }
-    char jp[512];
-    aside_journal(a, g, jp, sizeof jp);
     int moved = 0;
     for (int l = 0; l < nl; l++) {
         char names[16][256];
@@ -830,36 +1158,23 @@ int jkiv_app_set_aside(JkivApp *a, int g, char *list, size_t cap)
         while ((e = readdir(dp)) && nn < 16) if (aside_name(where[l], e->d_name)) jkiv_cpy(names[nn++], sizeof names[0], e->d_name);
         closedir(dp);
         for (int i = 0; i < nn; i++) {
-            char src[1400], rel[600], bk[900], dst[1400];
+            char src[1400], rel[600];
             struct stat st;
             if (pathf(src, sizeof src, "%s/%s", locs[l], names[i]) != 0 || lstat(src, &st) != 0 || !S_ISREG(st.st_mode)) continue;
             snprintf(rel, sizeof rel, "%s%s", pre[l], names[i]);
-            /* a name set aside before (the player copied it in again) gets .2, .3, ...: nothing is overwritten */
-            int k = 1;
-            do {
-                if (k == 1) snprintf(bk, sizeof bk, "backup/%s/set-aside/%s", GKEY[g], rel);
-                else snprintf(bk, sizeof bk, "backup/%s/set-aside/%s.%d", GKEY[g], rel, k);
-                if (pathf(dst, sizeof dst, "%s/%s", a->s->system_root, bk) != 0) return -1;
-            } while (jk_fs_exists(dst) && ++k < 100);
-            if (jk_fs_rename(src, dst) != 0 && (jk_fs_mkdir_parent(dst) != 0 || jk_fs_copy_checked(src, dst, NULL) != 0 || jk_fs_remove(src) != 0)) {
-                logf_(a, "set-aside %s: %s could not be moved", GKEY[g], rel);
-                if (list && cap) jkiv_cpy(list, cap, rel);
-                return -1;
-            }
-            size_t jl = 0;
-            char *old = jk_fs_read(jp, 1 << 20, &jl);
-            size_t need = jl + strlen(rel) + strlen(bk) + 16;
-            char *nt = malloc(need);
-            if (nt) {
-                snprintf(nt, need, "%saside\t%s\t%s\n", old ? old : "", rel, bk);
-                if (jk_fs_mkdir_parent(jp) != 0 || write_text(jp, nt) != 0) logf_(a, "set-aside %s: journal not written", GKEY[g]);
-            }
-            free(nt); free(old);
-            if (list && cap) add_name(list, cap, names[i]);
-            logf_(a, "set-aside %s: %s -> %s", GKEY[g], rel, bk);
+            if (aside_move(a, g, src, rel, names[i], list, cap) < 0) return -1;
             moved++;
         }
     }
+    /* review #6: another Ultimate ASI Loader under a proxy name the exe loads would load every ASI a second time beside
+     * JKIV's xlive.dll: it goes aside too (only a UAL; any other DLL stays) */
+    if (xlive_set_ok(a, g) && comp_ok(a, "asi_loader"))
+        for (int k = 0; k < 8; k++) {
+            char nm[64], src[1400];
+            if (!jkiv_other_ual(v->dir, v->exe.ual_imports, nm, sizeof nm) || pathf(src, sizeof src, "%s/%s", v->dir, nm) != 0) break;
+            if (aside_move(a, g, src, nm, nm, list, cap) < 0) return -1;
+            moved++;
+        }
     v->set_aside = aside_count(a, g);
     return moved;
 }
@@ -914,6 +1229,64 @@ int jkiv_app_remove_changes(JkivApp *a, int g)
         }
         break;
     }
+    /* r17: the files laid on by name (xlive.dll, XLivelessAddon.asi/.ini): per file, the oldest journal line says what
+     * was there before JKIV. A player's file comes back from its backup (sha checked); a file that was not there goes,
+     * while it is still one of JKIV's copies (a later change by the player stays) */
+    save = NULL;
+    free(rec);
+    rec = jk_fs_read(ip, 1 << 20, &len);
+    {
+        enum { NR = 32 };
+        static char rels[NR][64], first_before[NR][80], first_bk[NR][600], afters[NR][66 * 64];   /* review #16: room for 64 shas */
+        int nr = 0;
+        for (char *ln = rec ? strtok_r(rec, "\n", &save) : NULL; ln; ln = strtok_r(NULL, "\n", &save)) {
+            char rel[64], before[80], after[80], bk[600];
+            if (sscanf(ln, "journal %63s before %79s after %79s backup %599s", rel, before, after, bk) != 4 || !strcmp(rel, "vcfast.asi")) continue;
+            int k = 0;
+            while (k < nr && strcmp(rels[k], rel)) k++;
+            if (k == nr) {
+                if (nr == NR) continue;
+                nr++;
+                jkiv_cpy(rels[k], sizeof rels[k], rel);
+                jkiv_cpy(first_before[k], sizeof first_before[k], before);
+                jkiv_cpy(first_bk[k], sizeof first_bk[k], bk);
+                afters[k][0] = 0;
+            }
+            size_t al = strlen(afters[k]);
+            if (al + strlen(after) + 2 < sizeof afters[k]) snprintf(afters[k] + al, sizeof afters[k] - al, "%s ", after);
+        }
+        for (int k = 0; k < nr; k++) {
+            char got[65];
+            if (rels[k][0] && rels[k][strlen(rels[k]) - 1] == '/') continue;   /* a folder: after the files */
+            if (jk_fs_safe_path(v->dir, rels[k]) != 0 || jk_fs_join(dst, sizeof dst, v->dir, rels[k]) != 0) continue;
+            int ours = jk_fs_exists(dst) && jk_fs_sha256(dst, got, NULL) == 0 && strstr(afters[k], got);
+            if (!strcmp(first_before[k], "none")) {
+                if (ours && jk_fs_remove(dst) == 0) { n++; logf_(a, "remove %s: JKIV's %s taken out", GKEY[g], rels[k]); }
+            } else if (strcmp(first_bk[k], "-") && (ours || !jk_fs_exists(dst))) {
+                char from[1024];
+                if (pathf(from, sizeof from, "%s/%s", a->s->system_root, first_bk[k]) == 0 && jk_fs_copy_checked(from, dst, first_before[k]) == 0) {
+                    n++;
+                    logf_(a, "remove %s: the player's %s put back", GKEY[g], rels[k]);
+                }
+            }
+        }
+        /* review #16: a folder JKIV made (journal "<dir>/ ... after dir") goes when it is empty again */
+        for (int k = 0; k < nr; k++) {
+            char dp[1024], d0[64];
+            size_t rl = strlen(rels[k]);
+            if (!rl || rels[k][rl - 1] != '/' || strcmp(first_before[k], "none")) continue;
+            jkiv_cpy(d0, sizeof d0, rels[k]);
+            d0[rl - 1] = 0;
+            char probe[128];
+            snprintf(probe, sizeof probe, "%s/.jkiv-probe", d0);   /* safe_path wants a file at the end: a dir, no link */
+            if (jk_fs_safe_path(v->dir, probe) == 0 && jk_fs_join(dp, sizeof dp, v->dir, d0) == 0 && rmdir(dp) == 0) {
+                n++;
+                logf_(a, "remove %s: empty %s removed", GKEY[g], d0);
+            }
+        }
+    }
+    free(rec);
+    rec = jk_fs_read(ip, 1 << 20, &len);
     if (!n && !rec && v->exe.state == JKIV_EXE_OK && pathf(dst, sizeof dst, "%s/vcfast.asi", v->dir) == 0 && jk_fs_exists(dst)) {
         /* no record: only a vcfast.asi that is one of the package's own goes */
         char got[65], src[512], vsha[65];
@@ -1159,6 +1532,22 @@ static int save_dir(JkivApp *a, int g, char *out, size_t cap)
     time_t best = -1;
     out[0] = 0;
     char p[1024], ini[1024], val[256];
+    /* r17: with XLivelessAddon in the folder (the player's or JKIV's) and its ini naming a CustomSavePath, the game keeps
+     * its saves only there (flat, as on the console: VC/Profiles/SGTA...). Imports go there even before the first save
+     * (the folder is made), or next to the newest save already inside it. Without the addon: as before. */
+    if (v->exe.state == JKIV_EXE_OK && jkiv_has_xliveless(v->dir)) {
+        static const char *const XLI[] = { "plugins/XLivelessAddon.ini", "XLivelessAddon.ini", NULL };
+        for (const char *const *x = XLI; *x; x++)
+            if (ci_path(v->dir, *x, ini, sizeof ini) == 0 && ini_value(ini, "CustomSavePath", val, sizeof val) == 0 && val[0]
+                && !strchr(val, ':') && !strstr(val, "..") && val[0] != '/' && val[0] != '\\') {
+                for (char *c = val; *c; c++) if (*c == '\\') *c = '/';
+                char xp[1024];
+                if (ci_path(v->dir, val, xp, sizeof xp) != 0 && pathf(xp, sizeof xp, "%s/%s", v->dir, val) != 0) continue;
+                newest_save(xp, 0, &best, out, cap);
+                if (!out[0]) jkiv_cpy(out, cap, xp);
+                return 0;
+            }
+    }
     prefix_dir(a, g, p, sizeof p);
     if (pathf(ini, sizeof ini, "%s/drive_c/users", p) == 0) newest_save(ini, 0, &best, out, cap);
     if (v->exe.state == JKIV_EXE_OK) {
@@ -1229,6 +1618,7 @@ int jkiv_app_import_saves(JkivApp *a, int g)
     char in[600], dst[1024], stamp[40];
     if (pathf(in, sizeof in, "%s/Import/%s", a->s->product_root, GLEAF[g]) != 0 || count_saves(in, 0) == 0) return 0;
     if (save_dir(a, g, dst, sizeof dst) != 0) { logf_(a, "import %s: saves waiting, no save folder yet", GKEY[g]); return -2; }
+    if (!jk_fs_is_dir(dst) && jk_fs_mkdir_p(dst) != 0) { message(a, JK_S_SAVES_HEAD, 1, JK_S_IMPORT_FAIL, GKEY[g]); return -1; }   /* r17: an empty CustomSavePath */
     stamp_now(a, stamp, sizeof stamp);
     int n = 0;
     if (import_walk(a, g, in, 0, dst, stamp, &n) != 0) { message(a, JK_S_SAVES_HEAD, 1, JK_S_IMPORT_FAIL, GKEY[g]); return -1; }
@@ -1247,6 +1637,10 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
     if (v->found == -1) return message(a, "E205", 1, JK_S_E205, v->dir, v->other);
     if (v->exe.state == JKIV_EXE_NONE) return message(a, "E201", 1, "%s", g == JKIV_GTAIV ? JK_S_E201 : JK_S_E201_VC);
     if (v->exe.state == JKIV_EXE_BAD) return message(a, "E203", 1, "%s", JK_S_E203);
+    /* r17 (owner, restated): JKIV is made for GTA IV 1.0.8.0, but no version is ever refused: the Complete Edition and
+     * every other version start with the general patches; the home screen and GAME FOLDER say so (JK_S_NOTE_VERSION) */
+    /* r17: 1.0.8.0 cannot start without XLivelessAddon (JKIV does not ship it): refused before anything is written */
+    if (g == JKIV_GTAIV && v->iv_req) return message(a, "E211", 1, "%s", JK_S_E211);
     if (g == JKIV_VC && v->req_missing) {
         const char *what = v->req_missing & JKIV_REQ_EXE ? JK_S_REQ_EXE : v->req_missing & JKIV_REQ_LOADER ? JK_S_REQ_LOADER : JK_S_REQ_UPDATE;
         return message(a, "E210", 1, JK_S_E210, what);
@@ -1262,6 +1656,9 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
         scan_game(a, g);
         if (v->installed != JKIV_INST_OK) return message(a, "E310", 1, "%s", JK_S_E310);
     }
+    if (put_loader(a, g, NULL, 0) < 0) return message(a, "E320", 1, "%s", JK_S_E310);   /* r17: laid on, backed up */
+    if (!ff_mine_chosen(a, g) && ff_lay_on(a, g, NULL, 0) < 0) return message(a, "E320", 1, "%s", JK_S_E310);   /* r17: FusionFix */
+    if (g == JKIV_GTAIV && v->iv_req) return message(a, "E211", 1, "%s", JK_S_E211);   /* could not be supplied */
     /* your own saves first (r12): when any came in, say so and wait for the next PLAY. Saves waiting with no save
      * folder yet: say once (System/state/import-wait-<g>) how to get one, then PLAY goes on */
     {
@@ -1279,7 +1676,8 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
         }
     }
     JkivCompose c;
-    JkivComposeIn in = { GKEY[g], v->exe.recommended, v->fps60, v->hud, a->m.logs_on, a->s->system_root, a->s->logs_dir };
+    JkivComposeIn in = { GKEY[g], v->exe.recommended, v->fps60, v->hud, a->m.logs_on, a->s->system_root, a->s->logs_dir,
+                         a->eng.cap_cheats && a->m.cheats_on };
     if (jkiv_compose(&a->eng, &in, &c, why, cap) != 0) { logf_(a, "compose: %s", why); return message(a, "E402", 1, "%s", JK_S_E402); }
     /* the profile */
     char base[512], bsha[65], name[32];
@@ -1364,8 +1762,8 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
     }
     ff_cfg_keys(a, g);
     if (c.hud_dropped) logf_(a, "hud off for this play: logs need its profile line (%s)", c.hudyield);
-    logf_(a, "play %s fps=%d hud=%d logs=%d tier=%s set=%s penv=%d env=%d senv=%zu", GKEY[g], v->fps60 ? 60 : 30, v->hud,
-          a->m.logs_on, v->exe.recommended ? "recommended" : "general", a->eng.id, c.npenv, c.nenv, strlen(c.server_env));
+    logf_(a, "play %s fps=%d hud=%d logs=%d cheats=%d tier=%s set=%s penv=%d env=%d senv=%zu", GKEY[g], v->fps60 ? 60 : 30, v->hud,
+          a->m.logs_on, a->m.cheats_on, v->exe.recommended ? "recommended" : "general", a->eng.id, c.npenv, c.nenv, strlen(c.server_env));
     memset(&a->dec, 0, sizeof a->dec);
     a->dec.start = 1;
     a->dec.game = g;
@@ -1496,6 +1894,7 @@ int jkiv_app_init(JkivApp *a, const JkivServices *s, JkFrame *frame)
     }
     a->m.cap_fps30 = a->eng.cap_fps30; a->m.cap_fps60 = a->eng.cap_fps60;
     a->m.cap_hud = a->eng.cap_hud; a->m.cap_logs = a->eng.cap_logs;
+    a->m.cap_cheats = a->eng.cap_cheats;
     static const char *const COMP[] = { "server", "client", "vcfast.vc", "vcfast.iv", "vulkan", "runtime", NULL };
     for (const char *const *c = COMP; *c && a->m.ncomp < 8; c++) {
         const char *v = jkiv_engine_get(&a->eng, "about", *c);
@@ -1555,6 +1954,8 @@ static void go(JkivApp *a, JkivScreen s)
 
 static int wrap(int v, int n) { return (v % n + n) % n; }
 
+static int set_visible(const JkivApp *a, int item);
+
 static void press_home(JkivApp *a, uint32_t b)
 {
     if (b & (JK_PAD_LEFT | JK_PAD_L1)) set_active(a, JKIV_GTAIV);
@@ -1568,7 +1969,7 @@ static void press_home(JkivApp *a, uint32_t b)
             int pr = jkiv_app_prepare_play(a, a->m.active, why, sizeof why);
             (void)jkiv_open_player_dirs(a->s->product_root, a->s->logs_dir);   /* r15: plugins/ may be new now */
             if (pr == 0) a->done = 1;
-        } else if (a->m.focus == JKIV_HOME_SETTINGS) { a->m.set_focus = 0; go(a, JKS_SETTINGS); }
+        } else if (a->m.focus == JKIV_HOME_SETTINGS) { a->m.set_focus = 0; while (!set_visible(a, a->m.set_focus)) a->m.set_focus++; go(a, JKS_SETTINGS); }
         else { a->m.help_page = 0; go(a, JKS_HELP); }
     }
 }
@@ -1577,6 +1978,7 @@ static int set_visible(const JkivApp *a, int item)
 {
     if (item == JKIV_SET_FPS) return a->m.cap_fps30 && a->m.cap_fps60;
     if (item == JKIV_SET_HUD) return a->m.cap_hud;
+    if (item == JKIV_SET_CHEATS) return a->m.cap_cheats;
     return 1;
 }
 
@@ -1584,6 +1986,7 @@ static void press_settings(JkivApp *a, uint32_t b)
 {
     JkivGameView *v = &a->m.g[a->m.active];
     int f = a->m.set_focus;
+    if (!set_visible(a, f)) { do f = (f + 1) % JKIV_SET_COUNT; while (!set_visible(a, f)); a->m.set_focus = f; }   /* r17: no FPS row */
     if (b & (JK_PAD_UP | JK_PAD_DOWN)) {
         int d = b & JK_PAD_UP ? -1 : 1;
         do f = wrap(f + d, JKIV_SET_COUNT); while (!set_visible(a, f));
@@ -1595,6 +1998,7 @@ static void press_settings(JkivApp *a, uint32_t b)
     if (lr == 2) return;
     if (f == JKIV_SET_FPS) { v->fps60 = lr < 0 ? 0 : lr > 0 ? 1 : !v->fps60; save_game_settings(a, a->m.active); }
     else if (f == JKIV_SET_HUD) { v->hud = lr < 0 ? 0 : lr > 0 ? 1 : !v->hud; save_game_settings(a, a->m.active); }
+    else if (f == JKIV_SET_CHEATS) { a->m.cheats_on = lr < 0 ? 0 : lr > 0 ? 1 : !a->m.cheats_on; save_logs_setting(a); }   /* both games */
     else if (lr == 0 && f == JKIV_SET_FF) { a->m.ff_focus = 0; go(a, JKS_FF); }
     else if (lr == 0 && f == JKIV_SET_LOGS) { a->m.log_focus = 0; go(a, JKS_LOGS); }
     else if (lr == 0 && f == JKIV_SET_FOLDER) go(a, JKS_FOLDER);
@@ -1648,7 +2052,12 @@ static void press_ff(JkivApp *a, uint32_t b)
     if (b & JK_PAD_CIRCLE) { go(a, JKS_SETTINGS); return; }
     if (b & JK_PAD_CROSS) {
         if (a->m.ff_focus == 0) (void)ff_use_jkiv(a, a->m.active);
-        else (void)ff_use_mine(a, a->m.active);
+        else {   /* r17: the choice holds: PLAY no longer lays JKIV's FusionFix on for this game */
+            char cp[512];
+            ff_choice(a, a->m.active, cp, sizeof cp);
+            if (write_text(cp, "mine\n") != 0) logf_(a, "fusionfix choice not saved: %s", cp);
+            (void)ff_use_mine(a, a->m.active);
+        }
     }
 }
 

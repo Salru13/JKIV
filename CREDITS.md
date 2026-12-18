@@ -26,6 +26,8 @@ JKIV stands on the work of many people. This page names everyone whose work JKIV
 | Who | What | Link |
 |---|---|---|
 | ThirteenAG and contributors | FusionFix 4.0.5 (unmodified, GPL-3.0) | https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix |
+| ThirteenAG and contributors | Ultimate ASI Loader (unmodified, MIT) | https://github.com/ThirteenAG/Ultimate-ASI-Loader |
+| ThirteenAG | XLivelessAddon (unmodified; no licence text published, included by the JKIV owner's decision) | - |
 
 ## The player's own games and mods (not shipped)
 
@@ -33,4 +35,3 @@ JKIV stands on the work of many people. This page names everyone whose work JKIV
 |---|---|
 | Rockstar Games | Grand Theft Auto IV |
 | The VC Nextgen and VCANGE teams | Vice City Nextgen, VCANGE |
-| ThirteenAG and contributors | Ultimate ASI Loader |

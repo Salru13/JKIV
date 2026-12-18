@@ -1,6 +1,6 @@
 # JKIV
 
-Play your own PC copies of **GTA IV** and **Vice City Nextgen** on a PS4: two games in one launcher, **up to 60 FPS**, with our own Wine runtime and a native DXVK renderer.
+Play your own PC copies of **GTA IV** and **Vice City Nextgen** on a PS4: two games in one launcher, **60 FPS where possible, otherwise an even 30 (automatic)**, an in-game cheat menu, with our own Wine runtime and a native DXVK renderer.
 
 [![release](https://img.shields.io/github/v/release/Salru13/JKIV)](https://github.com/Salru13/JKIV/releases/latest)
 [![downloads](https://img.shields.io/github/downloads/Salru13/JKIV/total?label=downloads)](https://github.com/Salru13/JKIV/releases)
@@ -41,8 +41,8 @@ JKIV is a PS4 app with its own launcher, a Wine runtime for the console and a na
 | What | Details |
 |---|---|
 | Console | A **jailbroken PS4** with GoldHEN that can install homebrew PKGs. Tested on a base / Slim PS4. |
-| GTA IV (left) | Your own **GTA IV PC** folder. Every version starts; **1.0.8.0** is the tested, recommended version and gets the extra patches. Other versions (also the Complete Edition) run with the general patches. |
-| Vice City Nextgen (right) | A GTA IV **1.0.8.0** folder with **Vice City Nextgen** and **VCANGE 7.0.1** applied (run its cleanup first), with the ASI loader (`xlive.dll`) and the `update` folder. |
+| GTA IV (left) | Your own **GTA IV 1.0.8.0** PC folder: JKIV is made for this version. Other versions (e.g. the Complete Edition) are not supported, but PLAY never blocks them. JKIV lays on the ASI loader (`xlive.dll`, Ultimate ASI Loader), XLivelessAddon, FusionFix and vcfast; anything of yours it replaces is backed up first. |
+| Vice City Nextgen (right) | A GTA IV **1.0.8.0** folder with **Vice City Nextgen** and **VCANGE 7.0.1** applied (run its cleanup first), with the `update` folder. JKIV lays on the ASI loader, XLivelessAddon, FusionFix and vcfast the same way. |
 | Copying | FTP to `/data/JKIV/` or a USB drive. |
 
 Use only copies you own. JKIV does not include the games.
@@ -56,12 +56,12 @@ Get the `.pkg` from the [Releases](https://github.com/Salru13/JKIV/releases) pag
 | Screen | What it does |
 |---|---|
 | **PLAY** | Starts the chosen game. The first PLAY of a side sets up its Windows files. |
-| **SETTINGS** | Per game: FRAME RATE, SHOW FPS / MS, FUSIONFIX, LOGS & SUPPORT, GAME FOLDER, RE-PATCH. |
+| **SETTINGS** | Per game: CHEAT MENU, SHOW FPS / MS, FUSIONFIX, LOGS & SUPPORT, GAME FOLDER, RE-PATCH. |
 | **HELP** | Eight pages: where the games and saves go, what each setting does, what to do when something goes wrong. |
 
 | Setting | What it does |
 |---|---|
-| FRAME RATE | **Up to 60 FPS** (the default: as fast as the PS4 allows, up to 60) or **30 FPS lock** (a steady 30). |
+| CHEAT MENU (L3+R3) | The JKIV Cheat Menu in both games: press L3 and R3 together while you play. **Off** by default. |
 | SHOW FPS / MS | The frame rate and frame time in the top right corner. |
 | FUSIONFIX | Use JKIV's FusionFix (4.0.5) or keep your own. JKIV sets the FusionFix frame limit to Off at PLAY (JKIV paces the game). |
 | LOGS & SUPPORT | Turn logs on, clear them, or save a support bundle (`/data/JKIV/Logs/support/`, and a USB drive if one is in). |
@@ -90,8 +90,8 @@ GTA IV into `/data/JKIV/GTAIV`, Vice City Nextgen into `/data/JKIV/VC`, with `GT
 ### "Game not found"
 Check the folder name and that `GTAIV.exe` is directly in it. Two folders with the same name in other letter case (`GTAIV` and `gtaiv`): keep one.
 
-### 30 FPS or 60 FPS?
-**Up to 60 FPS** is the default and the smoothest. **30 FPS lock** holds a steady 30 if you prefer that.
+### Frame rate
+There is one frame mode: 60 FPS where the frame fits, otherwise an even 30, chosen automatically every frame. There is no frame rate setting.
 
 ### My saves do not show up
 Save once in the game first, then put your saves in Import and press PLAY. If there is no save yet, JKIV tells you so and keeps them in Import.
@@ -106,7 +106,7 @@ Some plugins from the full Vice City Nextgen / VCANGE pack cannot run on the PS4
 **SETTINGS → RE-PATCH → FRESH WINE SETUP** makes a new Wine setup for that game. Your saves are kept.
 
 ### What does JKIV change in my game folder?
-`vcfast.asi` (the extra patches, 1.0.8.0 only), JKIV's FusionFix files when you choose them, two FusionFix settings at PLAY (`FpsLimitPreset` = Off and `GraphicsAPI` = 0, the D3D9 path) and the saves you import. Anything it replaces is backed up under `/data/JKIV/System/backup/` first. **RE-PATCH → REMOVE JKIV PATCHES** puts your own files back.
+`vcfast.asi` (the extra patches, 1.0.8.0 only), `xlive.dll` and `plugins/XLivelessAddon.asi` (+ `.ini` only if you have none), JKIV's FusionFix files (SETTINGS > FUSIONFIX > USE MINE keeps yours; your FusionFix settings stay), two FusionFix settings at PLAY (`FpsLimitPreset` = Off and `GraphicsAPI` = 0, the D3D9 path) and the saves you import. Anything it replaces is backed up under `/data/JKIV/System/backup/` first. **RE-PATCH → REMOVE JKIV PATCHES** puts your own files back.
 
 ## Support
 

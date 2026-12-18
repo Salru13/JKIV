@@ -95,6 +95,8 @@ int jkiv_engine_load(const char *dir, JkivEngine *e, char *why, size_t cap)
     e->cap_fps60 = cap_of(e, "fps60");
     e->cap_hud = cap_of(e, "fps_hud");
     e->cap_logs = cap_of(e, "logs");
+    e->cap_asi_loader = cap_of(e, "asi_loader");
+    e->cap_cheats = cap_of(e, "cheats");
     return 0;
 }
 
@@ -213,7 +215,7 @@ int jkiv_compose(const JkivEngine *e, const JkivComposeIn *in, JkivCompose *o, c
     char sec[64];
     const char *g = in->game;
     const char *fps = in->fps60 ? "fps60" : "fps30";
-    const char *order[9];
+    const char *order[10];
     char s1[64], s2[64], s3[64];
     snprintf(s1, sizeof s1, "game.%s", g);
     snprintf(s2, sizeof s2, "tier.%s", g);
@@ -224,6 +226,7 @@ int jkiv_compose(const JkivEngine *e, const JkivComposeIn *in, JkivCompose *o, c
     if (in->tier) order[k++] = s2;
     order[k++] = fps;
     order[k++] = s3;
+    if (in->cheats) order[k++] = "cheats.on";
     order[k++] = in->hud ? "hud.on" : "hud.off";
     order[k++] = in->logs ? "logs.on" : "logs.off";
     for (int i = 0; i < k; i++) {

@@ -9,10 +9,18 @@ abi = jkiv-engine-1
 server_env_sep = ,
 
 [cap]
-fps30 = 1
+; r17 (owner): one frame mode, the [fps60] hold entry. fps30 = 0 hides the FRAME RATE row and every start (also a
+; saved r16 "30 FPS lock") uses [fps60]. [fps30] below stays in the set, unreferenced.
+fps30 = 0
 fps60 = 1
 fps_hud = 1
 logs = 1
+; r17: for a 1.0.8.0 exe that imports xlive.dll (GTA IV and VC), PLAY lays on Ultimate ASI Loader (MIT) as xlive.dll
+; and XLivelessAddon.asi (owner 2026-12-18: UAL alone does not start 1.0.8.0), like vcfast.asi: a different player file
+; is backed up and REMOVE puts it back; the stock ini only when the player has none. The one switch: 0 = none of them.
+asi_loader = 1
+; r17: the CHEAT MENU (L3+R3) row in SETTINGS ([cheats.on] when ON, nothing when OFF)
+cheats = 1
 
 [component]
 client = d3d9.dll @SHA:d3d9.dll@
@@ -22,12 +30,18 @@ conf30 = dxvk30.conf @SHA:dxvk30.conf@
 conf60 = dxvk60.conf @SHA:dxvk60.conf@
 profile.gtaiv = profile.gtaiv.base @SHA:profile.gtaiv.base@
 profile.vc = profile.vc.base @SHA:profile.vc.base@
+asi_loader = xlive.dll @SHA:xlive.dll@
+xliveless = XLivelessAddon.asi @SHA:XLivelessAddon.asi@
+xliveless_ini = XLivelessAddon.ini @SHA:XLivelessAddon.ini@
 
 ; the components (source notes only, not shown to the player)
 ; server = clean prod 040b55db, dev hooks compiled out (sce_module/dxvknative.prx)
 ; client = d3d9 clean prod 0271c3ce
-; vcfast.vc = vcfast prod f2f7da82
-; vcfast.iv = vcfast prod 63e1d502 (1.0.8.0 GTA IV image)
+; vcfast.vc = vcfast r17 release asi (menu v2 + CT tail + film knobs, prod build), pinned in make_pkg.sh
+; vcfast.iv = its GTA IV 1.0.8.0 image twin, pinned in make_pkg.sh
+; asi_loader = Ultimate ASI Loader as xlive.dll (ThirteenAG, MIT), sha256 f8a9852c, pinned in make_engine_set.py
+; xliveless = XLivelessAddon.asi (ThirteenAG; no licence text published; included by the owner's decision), 97a750da; xliveless_ini = the
+; stock VCANGE 7.0.1 XLivelessAddon.ini (CustomSavePath = "Profiles"), f4bf6e40; both pinned in make_engine_set.py
 ; vulkan = vk-lift r2 1f3693c2, mask 0x4cd (V261)
 ; runtime = jkiv-wine-3 v2 (ntdll 015d7de9, wineserver 44798018; pinned in make_pkg.sh)
 
@@ -107,6 +121,10 @@ env = VCFAST_FASTSYNC=1
 env = VCFAST_FRAMEGRID=33333
 env = VCFAST_FINSPLIT=2
 env = VCFAST_POPCAP=on:1024
+; r17 tail knobs (test console, ABBA 2+2 on 1.0.8.0: freezes 3.3-4.4 -> 0.3-0.6 per min; no gain on VC, so IV only)
+env = VCFAST_PHYSHELP=1
+env = VCFAST_OVERLAPREAD=1
+env = VCFAST_LOADALL=2
 
 [tier.vc]
 env = VCFAST_DEDUP=4
@@ -135,6 +153,9 @@ env = VCFAST_SHADOWLOD=0.4
 env = VCFAST_REFLHALF=1
 env = VCFAST_PASSGOV=3500
 env = VCFAST_SHADOW_SMALL=0.03125
+; r17: the film after New Game without the movie lock-step (owner run: in sync, 20.6 FPS). No BINKCAP and no movie
+; frame grid (option C failed on the console: picture at 60 % speed, out of sync)
+env = VCFAST_MOVIEPIPE=1
 
 [fps30]
 conf = conf30
@@ -142,7 +163,7 @@ conf = conf30
 ; the 60 entry: 60 where the frame fits, otherwise an even 30 (r16, owner 2026-12-17: smoothness first, no FPS target).
 ; r15 had pacer2 observe-only (60o, never holds): ~25 ms frames shown 16.7/33.3 alternately (42-77 % uneven pairs) and
 ; flip-queue bursts (500+/min at the New Game start). The hold pacer 60v/4000/12/2/4/5000 holds each frame to whole
-; vblanks: 97-100 % even pairs in city, water, open views and New Game start on .238 (smooth-20261218 runs, arm C).
+; vblanks: 97-100 % even pairs in city, water, open views and New Game start on the test console.
 ; It replaces the 30 PACE token inside SERVER_ENV, so it is the only PACE value (as a profile line it would be the 6th
 ; with SHOW FPS); maxFrameRate 60 (conf60) is the cap, no vcfast frame grid, FusionFix FpsLimitPreset = 2 (Off) at PLAY,
 ; RACE_LOCK=0 from [common].
@@ -150,6 +171,11 @@ conf = conf30
 conf = conf60
 senv = DXVK_PS4_PACE=60v/4000/12/2/4/5000
 unset = VCFAST_FRAMEGRID
+
+; r17: SETTINGS > CHEAT MENU (L3+R3) ON, both games (vcfast reads it). OFF adds nothing; PLAY drops every VCFAST_
+; name from user.reg first, so an earlier ON never lingers.
+[cheats.on]
+env = VCFAST_CHEATS=1
 
 [hud.on]
 penv = DXVK_PS4_FPS_HUD=fps

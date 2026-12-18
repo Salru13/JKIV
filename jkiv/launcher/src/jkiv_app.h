@@ -53,7 +53,7 @@ typedef enum JkivScreen {
 } JkivScreen;
 
 enum { JKIV_HOME_PLAY = 0, JKIV_HOME_SETTINGS, JKIV_HOME_HELP, JKIV_HOME_COUNT };
-enum { JKIV_SET_FPS = 0, JKIV_SET_HUD, JKIV_SET_FF, JKIV_SET_LOGS, JKIV_SET_FOLDER, JKIV_SET_REPAIR, JKIV_SET_ABOUT, JKIV_SET_COUNT };
+enum { JKIV_SET_FPS = 0, JKIV_SET_HUD, JKIV_SET_CHEATS, JKIV_SET_FF, JKIV_SET_LOGS, JKIV_SET_FOLDER, JKIV_SET_REPAIR, JKIV_SET_ABOUT, JKIV_SET_COUNT };
 enum { JKIV_REP_FILES = 0, JKIV_REP_REBUILD, JKIV_REP_REMOVE, JKIV_REP_COUNT };
 enum { JKIV_LOG_ENABLE = 0, JKIV_LOG_CLEAR, JKIV_LOG_BUNDLE, JKIV_LOG_COUNT };
 enum { JKIV_FF_NONE = 0, JKIV_FF_JKIV, JKIV_FF_YOURS };
@@ -65,7 +65,13 @@ typedef struct JkivGameView {
     JkivExe exe;
     int req_missing;          /* VC: JKIV_REQ_* bits */
     int no_asi_loader;        /* any image: no xlive.dll / dinput8.dll, so FusionFix (and vcfast) cannot load */
-    int loader_missing;       /* GTA IV 1.0.8.0: no ASI loader, the extra patches cannot load */
+    int loader_missing;       /* GTA IV 1.0.8.0: no ASI loader and JKIV will not put one, the extra patches cannot load */
+    int iv_req;               /* r17: GTA IV 1.0.8.0 requirements, JKIV_IVREQ_* bits (XLivelessAddon missing) */
+    int xla_put;              /* r17: PLAY puts JKIV's XLivelessAddon.asi (+ ini) into plugins/: the folder has none */
+    int loader_put;           /* r17: PLAY puts JKIV's ASI loader (xlive.dll) in: the exe imports it, no loader is there */
+    char plugins_warn[240];   /* r17: plugins known to crash on PS4 still in the folder (root, plugins/, scripts/), "" none */
+    char aside_warn[240];     /* r17: the r14 set-aside plugins still in the folder (moved at the next PLAY), "" none */
+    char other_loader[64];    /* r17: another Ultimate ASI Loader beside xlive.dll (its file name), "" none */
     int installed;            /* JKIV_INST_* */
     int ff;                   /* JKIV_FF_* */
     int ff_shipped;           /* this package has FusionFix files for the game */
@@ -80,6 +86,7 @@ typedef struct JkivModel {
     int repair_focus, repair_confirm;  /* REPAIR: the action, 1 while its "Are you sure?" shows */
     JkivGameView g[JKIV_NGAMES];
     int logs_on;
+    int cheats_on;                    /* r17: SETTINGS > CHEAT MENU (L3+R3), both games, default off */
     int log_files; long long log_bytes;
     char msg_head[64], msg[700];      /* MESSAGE screen / result lines */
     int msg_bad;
@@ -93,7 +100,7 @@ typedef struct JkivModel {
     int server_log_missing;       /* the last PLAY with logs on left no dxn_server.txt */
     char sums[64];                /* "engine set <sha8>, seed <sha8>" (About, support bundle) */
     char build_line[160];         /* build_id + sums: the support bundle's build line */
-    int cap_fps30, cap_fps60, cap_hud, cap_logs;
+    int cap_fps30, cap_fps60, cap_hud, cap_logs, cap_cheats;
     char comp[8][2][48];              /* ABOUT: component name + sha8 */
     int ncomp;
     int siren;

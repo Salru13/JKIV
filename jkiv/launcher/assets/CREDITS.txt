@@ -8,8 +8,10 @@ The Mesa project	RADV Vulkan driver (MIT)
 
 # Shipped third-party mod
 ThirteenAG and contributors	FusionFix 4.0.5 (GPL-3.0; licence, source link and file list in licenses/FusionFix-*.txt)
+ThirteenAG	Ultimate ASI Loader (MIT), laid on as xlive.dll for GTA IV 1.0.8.0 and VC Nextgen (licence and notices, incl. its embedded Bink DLL by RAD Game Tools, in licenses/UltimateASILoader-MIT.txt)
+Patrick Mours; Tsuda Kageyu	d3d8to9, MinHook: parts of Ultimate ASI Loader (BSD-2-Clause)
+ThirteenAG	XLivelessAddon (ThirteenAG). No licence text published; included by the JKIV owner's decision. Laid on for GTA IV 1.0.8.0 and VC Nextgen, with the stock VCANGE 7.0.1 XLivelessAddon.ini where the player has none
 
 # Games and mods (not in this package: bring your own)
 Rockstar Games	Grand Theft Auto IV
 VC Nextgen and VCANGE teams	Vice City Nextgen, VCANGE
-ThirteenAG and contributors	Ultimate ASI Loader

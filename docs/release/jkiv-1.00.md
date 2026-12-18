@@ -2,11 +2,11 @@
 
 | Item | Value |
 |---|---|
-| Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 885,719,040 bytes |
-| PKG sha256 | `956c68fdd6472f1e441e7c796d509bd4298e40d7b8143449f597cf03d4f6097b` |
-| Built from | launcher commit `df50afe` (internal build id `JKIV 1.00 r16`) |
-| `jkiv-files/release.txt` | `256d1850b4d8e3c9c3eb704d748e3de7dbbc8553175c7856bb706f4b11cefed3` (1709 files) |
-| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `49a70410…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
+| Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 888,602,624 bytes |
+| PKG sha256 | `a95f8148b715ca11a6392a98d2bc1c413ceab2c534cde980ce6f3e228987266f` |
+| Built from | launcher commit `30495f6` (internal build id `JKIV 1.00 r17`) |
+| `jkiv-files/release.txt` | `d26464850c1eb84c92518adb625ad81b252f2fab78e36abaf7507261831ba175` (1712 files) |
+| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `3cb6f7a1…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
 
 How it was signed:
 - The owner signed `release.txt` himself, with the offline release key and his own passphrase.
@@ -42,3 +42,15 @@ In the 60 entry the native server's pacer only observed (`60o`), so frames of ab
 The 60 entry now uses the holding pacer `DXVK_PS4_PACE=60v/4000/12/2/4/5000`: each frame is held to whole vblanks, 60 where the frame fits, otherwise an even 30.
 On the test console, even frame pairs rose from 23-85 % to 97-100 % in city, water and open views, and from about 500 bursts per minute to about 2 at the New Game start. The 30 entry is unchanged.
 Against r15 only `jkiv-files/engines/std-38/engine.ini`, the launcher (`relocated_wine_app.prx`, build id) and the release files differ.
+
+## Update (internal r17): cheat menu, fewer freezes in GTA IV, smoother VC intro film, one frame mode
+
+- **JKIV Cheat Menu** in both games (L3+R3 while playing; SETTINGS > CHEAT MENU, off by default): Player, Weapons, Vehicles (spawn by class with each game's own vehicle names), Teleport, World and the game's phone cheats. GTA IV style; pink in Vice City Nextgen. Phone-cheat items count as cheats in the game's stats, like the phone.
+- **GTA IV 1.0.8.0: fewer freezes in the city** (vcfast PHYSHELP, OVERLAPREAD, LOADALL): on the test console freezes of 50 ms or more fell from 3.3-4.4 to 0.3-0.6 per minute, even frame pairs rose from about 96.5 % to 98.5 %.
+- **Vice City Nextgen intro film**: decoding no longer waits in lock-step with the renderer (MOVIEPIPE): about 20 instead of 13 FPS, still in sync with the sound.
+- **One frame mode**: 60 where the frame fits, otherwise an even 30, automatic. The FRAME RATE setting is gone; a saved 30 setting moves to this mode.
+- **GTA IV 1.0.8.0 is the supported version**, shown clearly; other versions (e.g. the Complete Edition) are not supported, but PLAY never blocks them.
+- **Laid on at PLAY** in both game folders, with a backup of any different file of the player's (REMOVE JKIV PATCHES restores it): vcfast, Ultimate ASI Loader as `xlive.dll`, XLivelessAddon (`.ini` only if the player has none) and JKIV's FusionFix (the player's FusionFix settings stay). A second ASI loader under another name is set aside so plugins do not load twice. The first time XLivelessAddon goes in, existing saves are copied into `Profiles/`.
+- **Plugin warning**: plugins that crash on the PS4 (ScriptHook, ZMenuIV, discord_rpc, .NET plugins) are listed on the home screen.
+Against r16: the launcher (`relocated_wine_app.prx`), `jkiv-files/engines/std-38/` (engine.ini, vcfast-iv.asi 126f8fe3, vcfast-vc.asi a4ff9abd, new xlive.dll f8a9852c, XLivelessAddon.asi 97a750da, XLivelessAddon.ini f4bf6e40), the licences, `docs/README.md` and the release files. Client, server, Wine runtime, Vulkan driver and FusionFix are unchanged.
+The r16 package (sha256 `956c68fd…`) is tagged `v1.00-r16`.

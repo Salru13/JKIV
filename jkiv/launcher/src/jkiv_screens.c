@@ -137,11 +137,18 @@ static void panel(JkFrame *f, const JkivModel *m, int g)
     y += 56;
     if (found) {
         int extra = v->exe.recommended && !v->loader_missing;
+        int ce = v->exe.complete_edition;   /* r17: an information chip (PLAY is never refused) */
         jk_status_icon(f, x + 36, y + 6, 32, extra ? JK_ICON_OK : JK_ICON_TODO);
-        if (v->exe.recommended && v->loader_missing) snprintf(t, sizeof t, "%s \xC2\xB7 %s", v->exe.label, JK_S_CHIP_NEED_LOADER);
+        if (ce) snprintf(t, sizeof t, "%s \xC2\xB7 %s", v->exe.label, JK_S_CHIP_CE);
+        else if (v->exe.recommended && v->loader_missing) snprintf(t, sizeof t, "%s \xC2\xB7 %s", v->exe.label, JK_S_CHIP_NEED_LOADER);
         else if (v->exe.recommended) snprintf(t, sizeof t, "%s  %s", v->exe.label, JK_S_CHIP_RECOMMENDED);
         else snprintf(t, sizeof t, "%s \xC2\xB7 %s", v->exe.label, JK_S_CHIP_GENERAL);
         jk_text(f, JK_FONT_BODY, x + 84, y, t, extra ? JK_RGB_OK : JK_RGB_CHALK);
+        y += 56;
+    }
+    if (g == JKIV_GTAIV && v->iv_req) {   /* r17: a red requirement chip, like the VC requirements */
+        jk_status_icon(f, x + 36, y + 6, 32, JK_ICON_BAD);
+        jk_text(f, JK_FONT_BODY, x + 84, y, JK_S_IV_REQ_XLA, JK_RGB_RED_TEXT);
         y += 56;
     }
     if (g == JKIV_VC) {
@@ -159,7 +166,7 @@ static void panel(JkFrame *f, const JkivModel *m, int g)
         jk_text(f, JK_FONT_BODY, x + 84, y, it, JK_RGB_CHALK);
         y += 56;
     }
-    snprintf(t, sizeof t, "%s \xC2\xB7 FPS/MS %s \xC2\xB7 %s", v->fps60 ? JK_S_FPS60 : JK_S_FPS30, v->hud ? JK_S_ON : JK_S_OFF,
+    snprintf(t, sizeof t, "%s \xC2\xB7 FPS/MS %s \xC2\xB7 %s", !m->cap_fps30 ? JK_S_FPS_AUTO : v->fps60 ? JK_S_FPS60 : JK_S_FPS30, v->hud ? JK_S_ON : JK_S_OFF,
              v->ff == JKIV_FF_JKIV ? JK_S_FF_JKIV : v->ff == JKIV_FF_YOURS ? JK_S_FF_YOURS : JK_S_FF_NONE);
     jk_text(f, JK_FONT_HINT, x + 36, PANEL_Y + PANEL_H - 56, t, JK_RGB_SMOKE);
 }
@@ -169,7 +176,21 @@ static void draw_home(JkFrame *f, const JkivModel *m)
     chrome(f, m, "\xE2\x97\x80\xE2\x96\xB6 Game   \xE2\x96\xB2\xE2\x96\xBC Choose   " JK_K_CROSS " Open   " JK_K_SQUARE " Rescan");
     panel(f, m, JKIV_GTAIV);
     panel(f, m, JKIV_VC);
-    wrap_text(f, JK_FONT_HINT, X0, PANEL_Y + PANEL_H + 18, X1 - X0, JK_S_REC_LINE, JK_RGB_SMOKE);
+    /* r17: one warning line for the chosen game in place of the line below (GAME FOLDER lists them all): plugins to
+     * remove, then another ASI loader, then the plugins set aside at the next PLAY */
+    const JkivGameView *av = &m->g[m->active];
+    char w[320];
+    w[0] = 0;
+    if (av->plugins_warn[0]) snprintf(w, sizeof w, JK_S_CHIP_PLUGINS, av->plugins_warn);
+    else if (av->other_loader[0]) snprintf(w, sizeof w, JK_S_CHIP_OTHER_UAL, av->other_loader);
+    else if (av->aside_warn[0]) snprintf(w, sizeof w, JK_S_CHIP_ASIDE, av->aside_warn);
+    if (w[0]) {
+        wrap_text(f, JK_FONT_HINT, X0, PANEL_Y + PANEL_H + 18, X1 - X0, w, JK_RGB_RED_TEXT);
+    } else if (m->active == JKIV_GTAIV && av->exe.state == JKIV_EXE_OK && !av->exe.recommended) {   /* r17: information only */
+        wrap_text(f, JK_FONT_HINT, X0, PANEL_Y + PANEL_H + 18, X1 - X0, JK_S_NOTE_VERSION, JK_RGB_CHALK);
+    } else {
+        wrap_text(f, JK_FONT_HINT, X0, PANEL_Y + PANEL_H + 18, X1 - X0, JK_S_REC_LINE, JK_RGB_SMOKE);
+    }
     static const char *const ITEMS[JKIV_HOME_COUNT] = { JK_S_H_PLAY, JK_S_H_SETTINGS, JK_S_H_HELP };
     int x = m->active == JKIV_GTAIV ? X0 : MID + 20;
     for (int i = 0; i < JKIV_HOME_COUNT; i++) {
@@ -184,7 +205,7 @@ static void draw_home(JkFrame *f, const JkivModel *m)
 
 static const char *set_label(int i)
 {
-    static const char *const L[JKIV_SET_COUNT] = { JK_S_SET_FPS, JK_S_SET_HUD, JK_S_SET_FF, JK_S_SET_LOGS, JK_S_SET_FOLDER, JK_S_SET_REPAIR, JK_S_SET_ABOUT };
+    static const char *const L[JKIV_SET_COUNT] = { JK_S_SET_FPS, JK_S_SET_HUD, JK_S_SET_CHEATS, JK_S_SET_FF, JK_S_SET_LOGS, JK_S_SET_FOLDER, JK_S_SET_REPAIR, JK_S_SET_ABOUT };
     return L[i];
 }
 
@@ -192,8 +213,9 @@ static const char *set_hint(const JkivModel *m, int i)
 {
     const JkivGameView *v = &m->g[m->active];
     switch (i) {
-    case JKIV_SET_FPS: return v->fps60 ? JK_S_HINT_FPS60 : JK_S_HINT_FPS30;
+    case JKIV_SET_FPS: return !m->cap_fps30 ? JK_S_FPS_AUTO_LONG : v->fps60 ? JK_S_HINT_FPS60 : JK_S_HINT_FPS30;
     case JKIV_SET_HUD: return JK_S_HINT_HUD;
+    case JKIV_SET_CHEATS: return JK_S_HINT_CHEATS;
     case JKIV_SET_FF: return JK_S_HINT_FF;
     case JKIV_SET_LOGS: return JK_S_HINT_LOGS;
     case JKIV_SET_FOLDER: return JK_S_HINT_FOLDER;
@@ -211,10 +233,12 @@ static void draw_settings(JkFrame *f, const JkivModel *m)
     for (int i = 0; i < JKIV_SET_COUNT; i++) {
         if (i == JKIV_SET_FPS && !(m->cap_fps30 && m->cap_fps60)) continue;
         if (i == JKIV_SET_HUD && !m->cap_hud) continue;
+        if (i == JKIV_SET_CHEATS && !m->cap_cheats) continue;
         char val[96] = "";
         const char *vp = NULL;
         if (i == JKIV_SET_FPS) { seg2(val, sizeof val, JK_S_FPS30, JK_S_FPS60, v->fps60); vp = val; }
         else if (i == JKIV_SET_HUD) { seg2(val, sizeof val, JK_S_OFF, JK_S_ON, v->hud); vp = val; }
+        else if (i == JKIV_SET_CHEATS) { seg2(val, sizeof val, JK_S_OFF, JK_S_ON, m->cheats_on); vp = val; }
         else if (i == JKIV_SET_FF) vp = v->ff == JKIV_FF_JKIV ? JK_S_FF_JKIV : v->ff == JKIV_FF_YOURS ? JK_S_FF_YOURS : JK_S_FF_NONE;
         row(f, y, m->set_focus == i, side_rgb(m->active), set_label(i), vp, m->siren);
         y += 80;
@@ -266,7 +290,7 @@ static void draw_folder(JkFrame *f, const JkivModel *m)
     snprintf(t, sizeof t, "Game file: %s", v->exe.label);
     jk_text(f, JK_FONT_BODY, X0, y, t, JK_RGB_CHALK); y += 56;
     if (v->exe.state == JKIV_EXE_OK) {
-        jkiv_cpy(t, sizeof t, v->exe.recommended ? "Recommended version: the extra patches are used." : "Runs with the general patches. The recommended version is 1.0.8.0.");
+        jkiv_cpy(t, sizeof t, v->exe.recommended ? "Recommended version: the extra patches are used." : v->exe.complete_edition ? "JKIV runs GTA IV 1.0.8.0." : "Runs with the general patches. The recommended version is 1.0.8.0.");
         jk_text(f, JK_FONT_BODY, X0, y, t, v->exe.recommended ? JK_RGB_OK : JK_RGB_SMOKE); y += 56;
     }
     if (v->found == -1) { snprintf(t, sizeof t, JK_S_E205, v->dir, v->other); y = wrap_text(f, JK_FONT_BODY, X0, y, 1500, t, JK_RGB_RED_TEXT); }
@@ -274,6 +298,20 @@ static void draw_folder(JkFrame *f, const JkivModel *m)
         if (v->req_missing & JKIV_REQ_EXE) { jk_text(f, JK_FONT_BODY, X0, y, JK_S_REQ_EXE, JK_RGB_RED_TEXT); y += 50; }
         if (v->req_missing & JKIV_REQ_LOADER) { jk_text(f, JK_FONT_BODY, X0, y, JK_S_REQ_LOADER, JK_RGB_RED_TEXT); y += 50; }
         if (v->req_missing & JKIV_REQ_UPDATE) { jk_text(f, JK_FONT_BODY, X0, y, JK_S_REQ_UPDATE, JK_RGB_RED_TEXT); y += 50; }
+    }
+    if (m->active == JKIV_GTAIV && v->exe.state == JKIV_EXE_OK && !v->exe.recommended) y = wrap_text(f, JK_FONT_BODY, X0, y, 1500, JK_S_NOTE_VERSION, JK_RGB_CHALK);
+    if (m->active == JKIV_GTAIV && v->iv_req) y = wrap_text(f, JK_FONT_BODY, X0, y, 1500, JK_S_E211, JK_RGB_RED_TEXT);
+    if (v->plugins_warn[0]) {   /* r17: a warning only; JKIV moves nothing for it */
+        snprintf(t, sizeof t, JK_S_CHIP_PLUGINS, v->plugins_warn);
+        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_RED_TEXT);
+    }
+    if (v->aside_warn[0]) {     /* r14 moves these at PLAY */
+        snprintf(t, sizeof t, JK_S_CHIP_ASIDE, v->aside_warn);
+        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_RED_TEXT);
+    }
+    if (v->other_loader[0]) {
+        snprintf(t, sizeof t, JK_S_CHIP_OTHER_UAL, v->other_loader);
+        y = wrap_text(f, JK_FONT_BODY, X0, y + 10, 1500, t, JK_RGB_RED_TEXT);
     }
     if (v->set_aside > 0) {
         snprintf(t, sizeof t, JK_S_ASIDE_FOLDER, v->set_aside, v->set_aside == 1 ? "" : "s", m->active == JKIV_GTAIV ? "gtaiv" : "vc");
@@ -347,10 +385,10 @@ static const HelpPage HELP[] = {
       "0|/data/JKIV/|\n1|GTAIV/|GTA IV, GTAIV.exe here\n1|VC/|Vice City Nextgen\n1|Logs/|logs, support bundles\n"
       "1|System/|JKIV only: do not edit\n2|prefixes/|Windows side, saves\n2|cache/|shader caches\n2|games/|your settings" },
     { "GTA IV", JKIV_GTAIV,
-      "Every PC version of GTA IV starts with the general patches. 1.0.8.0 is the tested, recommended version: it also "
-      "gets the extra patches (a smoother city, fewer hitches).\n"
-      "The extra patches load through an ASI loader (xlive.dll or dinput8.dll in the game folder). Without one the panel "
-      "says so; the game still runs.\n"
+      "JKIV runs GTA IV 1.0.8.0: the tested version, with the extra patches (a smoother city, fewer hitches). Older "
+      "versions start with the general patches; the Complete Edition is not supported.\n"
+      "1.0.8.0 needs an ASI loader (xlive.dll) and XLivelessAddon (plugins). PLAY lays JKIV's copies on; a different "
+      "file of yours is backed up first and REMOVE JKIV PATCHES puts it back.\n"
       "FusionFix 4.0.5 is included: SETTINGS > FUSIONFIX picks JKIV's copy or your own.",
       "0|/data/JKIV/GTAIV/|\n1|GTAIV.exe|1.0.8.0 recommended\n1|xlive.dll|ASI loader\n1|pc/|game data\n1|common/|game data" },
     { "VICE CITY NEXTGEN", JKIV_VC,
@@ -359,11 +397,13 @@ static const HelpPage HELP[] = {
       "Copy the finished folder to /data/JKIV/VC. Your GTA IV folder stays as it is.\n"
       "The right panel on the home screen lists what is still missing (game file, ASI loader, update).\n"
       "Plugins that do not run on PS4 (IVSDKDotNet, discord_rpc, ZMenuIV and a few more) are set aside at PLAY, never "
-      "deleted: SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back.",
+      "deleted: SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back. The home screen warns about ScriptHook and "
+      ".NET plugins it finds; remove them yourself.",
       "0|/data/JKIV/VC/|\n1|GTAIV.exe|1.0.8.0\n1|xlive.dll|ASI loader\n1|...|the rest of the folder" },
     { "SETTINGS", JKIV_GTAIV,
-      "FRAME RATE: Up to 60 FPS (the default) runs as fast as the PS4 allows; 30 FPS lock holds a steady 30.\n"
+      JK_S_FPS_AUTO_LONG ".\n"
       "SHOW FPS / MS: the frame rate and frame time in the top right corner.\n"
+      "CHEAT MENU (L3+R3): the JKIV Cheat Menu in both games, off by default.\n"
       "FUSIONFIX: JKIV's copy or your own. With your own, JKIV only sets its frame limit to Off.\n"
       "LOGS & SUPPORT: logs are off by default. They write to the disk while you play, so off is a little faster: "
       "turn them on only to find a problem.",

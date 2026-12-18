@@ -3,6 +3,10 @@ tree win/* Wine runtime (third party, LGPL; build paths scrubbed)
 tree jkiv-files/seed/* Wine prefix seed: Wine's own files and registry
 tree jkiv-files/fusionfix/* FusionFix (third party, GPL-3.0; owner: shipped in the PKG)
 tree licenses/FusionFix-*.txt FusionFix licence and source note
+tree jkiv-files/engines/std-38/xlive.dll Ultimate ASI Loader (third party, MIT; r17)
+tree jkiv-files/engines/std-38/XLivelessAddon.asi XLivelessAddon (third party, ThirteenAG; owner decision r17)
+tree jkiv-files/engines/std-38/XLivelessAddon.ini XLivelessAddon stock ini of the VCANGE 7.0.1 pack (r17)
+tree licenses/UltimateASILoader-MIT.txt Ultimate ASI Loader licence and notices (r17)
 tree sce_module/crypt32.prx runtime module (third party)
 tree sce_module/dwrite.prx runtime module (third party)
 tree sce_module/libSceFios2.prx runtime module (third party)
