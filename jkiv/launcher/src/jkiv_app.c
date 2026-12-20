@@ -1073,7 +1073,9 @@ int jkiv_app_rebuild_prefix(JkivApp *a, int g)
  * IVTweaker, XLivelessAddon, ZolikaPatch}; the tester bundles 2026-12-12 load exactly these ten more). IVSDKDotNet.asi
  * needs .NET (Wine Mono, not on PS4: exit before the first frame); discord_rpc.asi pulls in the network DLLs that fault on
  * PS4; the rest were never run here. Exact places, any letter case: [0] the game folder, [1] its plugins/. */
-static const char *const SET_ASIDE_ROOT[] = { "IVSDKDotNet.asi", NULL };
+/* r19: the old dsound.dll ASI loader (91,648 B, in every VC Nextgen zip; FusionFix warns and ASIs load twice beside JKIV's xlive.dll)
+ * and IVLodLights.asi: both were set aside by hand on the bench 2026-12-17 (E501) but missed in r14 */
+static const char *const SET_ASIDE_ROOT[] = { "IVSDKDotNet.asi", "dsound.dll", "IVLodLights.asi", NULL };
 static const char *const SET_ASIDE_PLUGINS[] = {
     "discord_rpc.asi", "libssp-0.dll", "ZMenuIV.asi", "GTAIV.XboxRainDroplets.asi", "VolumetricLights.asi", "V-Handling.asi",
     "ScriptHook.dll", "ScriptHookHook.dll", "bass.dll", NULL };

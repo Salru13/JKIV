@@ -386,7 +386,7 @@ static const HelpPage HELP[] = {
       "VCANGE 7.0.1, then run its cleanup step.\n"
       "Copy the finished folder to /data/JKIV/VC. Your GTA IV folder stays as it is.\n"
       "The right panel on the home screen lists what is still missing (game file, ASI loader, update).\n"
-      "Plugins that do not run on PS4 (IVSDKDotNet, discord_rpc, ZMenuIV and a few more) are set aside at PLAY, never "
+      "Plugins that do not run on PS4 (IVSDKDotNet, an old dsound.dll ASI loader, discord_rpc, ZMenuIV and a few more) are set aside at PLAY, never "
       "deleted: SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back. The home screen warns about ScriptHook and "
       ".NET plugins it finds; remove them yourself.",
       "0|/data/JKIV/VC/|\n1|GTAIV.exe|1.0.8.0\n1|xlive.dll|ASI loader\n1|...|the rest of the folder" },

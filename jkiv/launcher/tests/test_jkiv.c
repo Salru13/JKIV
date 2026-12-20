@@ -553,6 +553,8 @@ static void set_aside_mods(void)
     snprintf(vc, sizeof vc, "%s/VC", ROOT);
     snprintf(iv, sizeof iv, "%s/GTAIV", ROOT);
     tmp_put(vc, "IVSDKDotNet.asi", "ivsdk\n");
+    tmp_put(vc, "DSOUND.dll", "old asi loader\n");              /* r19: root, any letter case */
+    tmp_put(vc, "IVLodLights.asi", "lod root\n");              /* r19: root */
     tmp_put(vc, "ScriptHook.dll", "root sh 2010\n");           /* root: not on the list, stays */
     tmp_put(vc, "discord_rpc.asi", "discord in root\n");        /* only plugins/ is listed: stays */
     tmp_put(vc, "plugins/IVSDKDotNet.asi", "ivsdk in plugins\n"); /* only the root one is listed: stays */
@@ -568,8 +570,9 @@ static void set_aside_mods(void)
     /* PLAY: five move, the message names them, PLAY stops once */
     a.m.screen = JKS_HOME;
     CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) != 0);
-    CHECK(a.m.screen == JKS_MESSAGE && !strcmp(a.m.msg_head, JK_S_ASIDE_HEAD) && strstr(a.m.msg, "4 mods set aside (not supported on PS4)"));
+    CHECK(a.m.screen == JKS_MESSAGE && !strcmp(a.m.msg_head, JK_S_ASIDE_HEAD) && strstr(a.m.msg, "6 mods set aside (not supported on PS4)"));
     CHECK(strstr(a.m.msg, "IVSDKDotNet.asi") && strstr(a.m.msg, "discord_rpc.asi") && strstr(a.m.msg, "ZMENUIV.ASI"));
+    CHECK(!tmp_exists(vc, "DSOUND.dll") && !tmp_exists(vc, "IVLodLights.asi"));
     CHECK(!tmp_exists(vc, "IVSDKDotNet.asi") && !tmp_exists(vc, "plugins/discord_rpc.asi")
           && !tmp_exists(vc, "plugins/ZMENUIV.ASI") && !tmp_exists(vc, "plugins/ScriptHook.dll"));
     CHECK(tmp_exists(vc, "ScriptHook.dll") && tmp_exists(vc, "discord_rpc.asi") && tmp_exists(vc, "plugins/IVSDKDotNet.asi")
@@ -583,7 +586,9 @@ static void set_aside_mods(void)
     CHECK(file_is(p, "zmenu\n"));
     snprintf(p, sizeof p, "%s/games/vc/set-aside.txt", SYS);
     CHECK(file_has(p, "aside\tplugins/discord_rpc.asi\tbackup/vc/set-aside/plugins/discord_rpc.asi\n"));
-    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 4);
+    snprintf(p, sizeof p, "%s/backup/vc/set-aside/DSOUND.dll", SYS);
+    CHECK(file_is(p, "old asi loader\n"));
+    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 6);
     /* the next PLAY starts: nothing left to move (idempotent) */
     a.m.screen = JKS_HOME;
     CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0 && a.dec.start == 1);
@@ -596,7 +601,7 @@ static void set_aside_mods(void)
     CHECK(file_is(p, "discord two\n"));
     snprintf(p, sizeof p, "%s/backup/vc/set-aside/plugins/discord_rpc.asi", SYS);
     CHECK(file_is(p, "discord one\n"));
-    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 5);
+    CHECK_EQ(a.m.g[JKIV_VC].set_aside, 7);
     /* GTA IV gets the same rule */
     tmp_put(iv, "plugins/V-Handling.asi", "vh\n");
     CHECK_EQ(jkiv_app_set_aside(&a, JKIV_GTAIV, buf, sizeof buf), 1);
@@ -608,7 +613,8 @@ static void set_aside_mods(void)
     snprintf(p, sizeof p, "%s/plugins/V-Handling.asi", iv);
     unlink(p);
     /* REMOVE JKIV PATCHES: every path back where it was; a path holding a file again keeps the second copy aside */
-    CHECK(jkiv_app_remove_changes(&a, JKIV_VC) >= 4);
+    CHECK(jkiv_app_remove_changes(&a, JKIV_VC) >= 6);
+    CHECK(tmp_exists(vc, "DSOUND.dll") && tmp_exists(vc, "IVLodLights.asi"));
     CHECK(tmp_exists(vc, "IVSDKDotNet.asi") && tmp_exists(vc, "plugins/ZMENUIV.ASI")
           && tmp_exists(vc, "plugins/ScriptHook.dll"));
     snprintf(p, sizeof p, "%s/plugins/discord_rpc.asi", vc);
@@ -622,7 +628,7 @@ static void set_aside_mods(void)
     jkiv_app_free(&a);
     /* clean up for the later tests */
     char cmd[2400];
-    snprintf(cmd, sizeof cmd, "cd '%s' && rm -rf IVSDKDotNet.asi ScriptHook.dll discord_rpc.asi plugins/IVSDKDotNet.asi plugins/IVLodLights.asi IVSDKDotNet plugins/discord_rpc.asi plugins/ZMENUIV.ASI "
+    snprintf(cmd, sizeof cmd, "cd '%s' && rm -rf IVSDKDotNet.asi DSOUND.dll IVLodLights.asi ScriptHook.dll discord_rpc.asi plugins/IVSDKDotNet.asi plugins/IVLodLights.asi IVSDKDotNet plugins/discord_rpc.asi plugins/ZMENUIV.ASI "
              "plugins/ScriptHook.dll plugins/IVTweaker.asi plugins/XLivelessAddon.asi '%s/backup/vc/set-aside' '%s/games/vc/set-aside.txt'", vc, SYS, SYS);
     CHECK(system(cmd) == 0);
 }

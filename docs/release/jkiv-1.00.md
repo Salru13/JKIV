@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 888,602,624 bytes |
-| PKG sha256 | `9a2b7d82c78ed7076f1e1286be523e926ef96aa95617a508a052051877668ff2` |
-| Built from | launcher commit `ffbb2be` (internal build id `JKIV 1.00 r18`) |
-| `jkiv-files/release.txt` | `77d50cf1cd312edd59508c641fc7c679c55c7f71b517e18c69c7a34cd09a74bc` (1712 files) |
-| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `f9808916…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
+| PKG sha256 | `e3d955322e689c75c725e6d26b5427251919f07fb0743e442988c034fe446cb8` |
+| Built from | launcher commit `0637f81` (internal build id `JKIV 1.00 r19`) |
+| `jkiv-files/release.txt` | `0d37585b82927c696bcb42c5bf7bcc3b79740e3b28c7a5b30e0b8e662e12172c` (1712 files) |
+| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `967b133b…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
 
 How it was signed:
 - The owner signed `release.txt` himself, with the offline release key and his own passphrase.
@@ -60,3 +60,9 @@ The r16 package (sha256 `956c68fd…`) is tagged `v1.00-r16`.
 The home screen no longer lists plugins in red: plugins that only sit in the folder do no harm, and the known crashers are set aside at PLAY by themselves (GAME FOLDER shows what was set aside, as plain information). The FusionFix page no longer says an ASI loader is missing when JKIV lays it on at PLAY.
 Against r17 only the launcher (`relocated_wine_app.prx`), `docs/README.md` and the release files differ.
 The r17 package (sha256 `a95f8148…`) is tagged `v1.00-r17`.
+
+## Update (internal r19): a fresh Vice City Nextgen pack works like the tested one
+
+Every Vice City Nextgen zip ships an old `dsound.dll` ASI loader and `IVLodLights.asi` in the game folder. Beside JKIV's ASI loader the old one made FusionFix show "Old dsound.dll detected" and could load plugins twice. PLAY now sets both aside like the other unsupported files (never deleted; REMOVE JKIV PATCHES puts them back), so a freshly extracted VC + VCANGE folder ends up exactly like the tested console folder.
+Against r18 only the launcher (`relocated_wine_app.prx`), `docs/README.md` and the release files differ.
+The r18 package (sha256 `9a2b7d82…`) is tagged `v1.00-r18`.
