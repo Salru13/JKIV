@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 #include <ctype.h>
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* Copyright 2026 XxXJoker13XxX and contributors */
@@ -489,6 +490,35 @@ static void fusionfix_cfg_anywhere(void)
     snprintf(p, sizeof p, "%s/VC/GTAIV.EFLC.FusionFix.cfg", ROOT); unlink(p);
 }
 
+/* r20: with FusionFix in the folder PLAY turns ZolikaPatch's clashing BikeFeetFix off (one line, the rest byte for byte),
+ * a second PLAY changes nothing, REMOVE turns it on again and keeps what the player changed since */
+static void zolika_bike_fix(void)
+{
+    static const char ZI[] = "[Options]\r\n; previously TLAD-exclusive (patch 5+)\r\nBikeFeetFix=1\r\nBikeFeetFixOther=1\r\nBikePhoneAnimsFix=0\r\n";
+    static const char WANT[] = "[Options]\r\n; previously TLAD-exclusive (patch 5+)\r\nBikeFeetFix = 0\r\nBikeFeetFixOther=1\r\nBikePhoneAnimsFix=0\r\n";
+    static const char LATER[] = "[Options]\r\nBikeFeetFix = 0\r\nBikePhoneAnimsFix=1\r\n", BACK[] = "[Options]\r\nBikeFeetFix = 1\r\nBikePhoneAnimsFix=1\r\n";
+    tmp_put(ROOT, "VC/plugins/zolikapatch.INI", ZI);
+    tmp_put(ROOT, "VC/plugins/GTAIV.EFLC.FusionFix.asi", "a FusionFix\n");
+    tmp_put(ROOT, "GTAIV/ZolikaPatch.ini", "BikeFeetFix=0\n");
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    char why[300] = "", buf[4096], p[600];
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    CHECK(tmp_get(ROOT, "VC/plugins/zolikapatch.INI", buf, sizeof buf) > 0 && !strcmp(buf, WANT));
+    CHECK(tmp_get(SYS, "backup/vc/zolika-ini/plugins/ZolikaPatch.ini", buf, sizeof buf) > 0 && !strcmp(buf, ZI));
+    CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    CHECK(tmp_get(ROOT, "VC/plugins/zolikapatch.INI", buf, sizeof buf) > 0 && !strcmp(buf, WANT));
+    CHECK(tmp_get(ROOT, "GTAIV/ZolikaPatch.ini", buf, sizeof buf) > 0 && !strcmp(buf, "BikeFeetFix=0\n"));
+    tmp_put(ROOT, "VC/plugins/zolikapatch.INI", LATER);
+    CHECK(jkiv_app_remove_changes(&a, JKIV_VC) >= 1);
+    CHECK(tmp_get(ROOT, "VC/plugins/zolikapatch.INI", buf, sizeof buf) > 0 && !strcmp(buf, BACK));
+    CHECK(!tmp_exists(SYS, "backup/vc/zolika-ini/plugins/ZolikaPatch.ini"));
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/VC/plugins", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/GTAIV/ZolikaPatch.ini", ROOT); unlink(p);
+}
+
 /* r11 (owner): warm caches ship in the PKG. At PLAY the shipped DXVK state cache goes in when the player's file is
  * missing or smaller (a bigger player cache is never touched); the shipped RADV cache tree fills only missing files.
  * No bench path is read. */
@@ -497,6 +527,21 @@ static long long fsize(const char *dir, const char *rel)
     char p[700];
     snprintf(p, sizeof p, "%s/%s", dir, rel);
     return jk_fs_size(p);
+}
+
+/* a version 10 state cache with entries id..last of data bytes each */
+static size_t dx_cache(unsigned char *b, unsigned data, unsigned id, unsigned last)
+{
+    static const unsigned char head[12] = "DXVK\x0a";
+    memcpy(b, head, 12);
+    size_t at = 12;
+    for (; id <= last; id++) {
+        unsigned w = 17u | data << 8;
+        memcpy(b + at, &w, 4);
+        memset(b + at + 4, (int)id, 20 + data);
+        at += 24 + data;
+    }
+    return at;
 }
 
 static void warm_caches(void)
@@ -536,6 +581,22 @@ static void warm_caches(void)
     CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
     CHECK(tmp_get(SYS, "cache/gtaiv/dxvk-native.dxvk-cache", buf, 2) > 0 && buf[0] == 'P');
     CHECK(fsize(SYS, "cache/gtaiv/dxvk-native.dxvk-cache") == (long long)strlen(bigger));
+    /* real caches: a bigger player file gets the shipped entries it lacks and keeps its own; the next PLAY writes nothing */
+    {
+        unsigned char ship[12 + 2 * 124], own[12 + 3 * 224];
+        size_t sn = dx_cache(ship, 100, 1, 2), on = dx_cache(own, 200, 7, 9), n = 0;
+        char *got;
+        CHECK(on > sn);
+        snprintf(p, sizeof p, "%s/cache/vc/dxvk-native.dxvk-cache", FILES); CHECK(jk_fs_write_atomic(p, ship, sn) == 0);
+        snprintf(p, sizeof p, "%s/dxvk-native.dxvk-cache", SYS); CHECK(jk_fs_write_atomic(p, own, on) == 0);
+        CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+        got = jk_fs_read(p, 4096, &n);
+        CHECK(got && n == sn + on - 12 && !memcmp(got, ship, sn) && !memcmp(got + sn, own + 12, on - 12));
+        free(got);
+        struct stat s1, s2;
+        CHECK(stat(p, &s1) == 0 && jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0 && stat(p, &s2) == 0 && s1.st_ino == s2.st_ino);
+        unlink(p);
+    }
     jkiv_app_free(&a);
     /* no bench path in the engine set */
     snprintf(p, sizeof p, "%s/engines/std-38/engine.ini", FILES);
@@ -1876,6 +1937,7 @@ int main(void)
     RUN(gtaiv_without_asi_loader);
     RUN(fusionfix_journal);
     RUN(fusionfix_cfg_anywhere);
+    RUN(zolika_bike_fix);
     RUN(warm_caches);
     RUN(player_text_plain);
     RUN(release_badge);

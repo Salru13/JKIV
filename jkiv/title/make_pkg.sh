@@ -46,13 +46,13 @@ RT_NTDLL_SHA="${JK_RT_NTDLL_SHA:-015d7de946cd84b6317aec5637b29dc95ad926de8004079
 RT_WINESERVER_SHA="${JK_RT_WINESERVER_SHA:-447980187fa0b1e4230d23c625e4261c494b88cab499deeb6b8b9bfac988be03}"
 # the build name the title must carry (build_title.sh JK_BUILD): a title built for another round fails
 BUILD_WANT="JKIV 1.00${JK_BUILD:+ $JK_BUILD}"
-[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r19}" ] || die_early=1
+[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r20}" ] || die_early=1
 VULKAN="${JK_VULKAN_PRX:-$MAIN/.claude/worktrees/dreamy-joliot-48e64e/evidence/runtime/vulkan/libvulkan-s36pgo-r2-1f3693c2-prod.prx}"
 SERVER="${JK_SERVER_PRX:-$MAIN/evidence/engine/jkiv-prod/dxvknative-clean-040b55db.prx}"
 CLIENT="${JK_CLIENT:-$MAIN/evidence/clients/d3d9-0271c3ce.dll}"
 # r17 release asi pair (menu v2 + tail knobs + film knob, prod build; replaces r16 f2f7da82 / 63e1d502)
-VCFAST_VC="${JK_VCFAST_VC:-$MAIN/evidence/vcfast/vcfast-r17-vc-a4ff9abd.asi}"
-VCFAST_IV="${JK_VCFAST_IV:-$MAIN/evidence/vcfast/vcfast-r17-iv-126f8fe3.asi}"
+VCFAST_VC="${JK_VCFAST_VC:-$MAIN/evidence/vcfast/vcfast-r20-vc-5707abcd.asi}"
+VCFAST_IV="${JK_VCFAST_IV:-$MAIN/evidence/vcfast/vcfast-r20-iv-7941bfd3.asi}"
 # r17: Ultimate ASI Loader (ThirteenAG, MIT) as xlive.dll, put into a GTA IV 1.0.8.0 folder without a loader
 ASI_LOADER="${JK_ASI_LOADER:-$MAIN/evidence/vcange/plugins-x/xlive.dll}"
 # r17 (owner 2026-12-18): XLivelessAddon (ThirteenAG, no licence text published; shipped by the owner's decision) + the
@@ -70,7 +70,7 @@ export LD_LIBRARY_PATH="${JK_OPENSSL11_LIB:-$HOME/.cache/orbis-ports/openssl11/l
 
 say() { printf '== %s\n' "$*"; }
 die() { echo "make_pkg: $*" >&2; exit 1; }
-[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r19} (set JK_BUILD_PIN for another round)"
+[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r20} (set JK_BUILD_PIN for another round)"
 STEP="${JK_STEP:-}"
 [ "$STEP" = A ] || [ "$STEP" = B ] || die "set JK_STEP=A (stage + release.txt, then stop for the owner's signature) or JK_STEP=B (verify release.sig + pack)"
 [ -f "$OUT/reloc-build/eboot.bin" ] || die "run build_title.sh first"
@@ -124,8 +124,8 @@ if [ "$STEP" = A ]; then
 
 say "pinned inputs"
 pin client "$CLIENT" "${JK_CLIENT_SHA:-0271c3ce96804d44b99b036466c3a01453b1cd96fef0a29063556438a4664763}"
-pin vcfast.vc "$VCFAST_VC" a4ff9abd604e35c06150f3e2e1b6b7ff2801033917bd3835f35c6d35bf4148bd
-pin vcfast.iv "$VCFAST_IV" 126f8fe3683fa06d6872deb9dc01c9e0a7c81a243dc7c2603ab4c56c705b8f91
+pin vcfast.vc "$VCFAST_VC" 5707abcde656e1816591153c9cf696257895b0c9dfba25f4af9009dcec45433d
+pin vcfast.iv "$VCFAST_IV" 7941bfd31ace286ebf1bead318c4d767018a3a86acd323f63945923e38da85e6
 pin asi_loader "$ASI_LOADER" f8a9852c0a26e356b095661f6b85079f6f95098558f5c3453d9a96fc8cceb28e
 pin xliveless "$XLIVELESS" 97a750dad9129fbd37233bdf0e5f574098f90776ebb00c68214d2f87084f891d
 pin xliveless_ini "$XLIVELESS_INI" f4bf6e406b551dc8970fe9b54460eb1f1edb3d77727b8246ecf953d37e0085c4

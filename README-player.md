@@ -27,7 +27,8 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
   `dsound.dll` ASI loader and IVLodLights.asi (in the game folder) and, in `plugins/`, discord_rpc.asi, libssp-0.dll, ZMenuIV.asi, GTAIV.XboxRainDroplets.asi,
   VolumetricLights.asi, V-Handling.asi, ScriptHook.dll, ScriptHookHook.dll and bass.dll. PLAY moves them (never deletes them) to
   `/data/JKIV/System/backup/<game>/set-aside/` and says which; SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back.
-  IVTweaker.asi (VC needs it), ZolikaPatch, XLivelessAddon and FusionFix stay.
+  IVTweaker.asi (VC needs it), ZolikaPatch, XLivelessAddon and FusionFix stay. In `ZolikaPatch.ini` PLAY sets
+  `BikeFeetFix = 0`: FusionFix makes the same fix, and both at once can close the game while it starts.
 
 ## Install
 

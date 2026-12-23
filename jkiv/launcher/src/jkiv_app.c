@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "jkiv_app.h"
 #include "jk_art.h"
+#include "jk_dxcache.h"
 #include "jk_fs.h"
 #include "jk_loader.h"
 #include "jk_release_key.h"
@@ -361,6 +362,8 @@ static int journal_add(JkivApp *a, int g, const char *line)
 
 static int backup_path(JkivApp *a, int g, const char *stamp, const char *rel, char *out, size_t cap, char *bk, size_t bkcap);
 static int ini_value(const char *path, const char *key, char *out, size_t cap);
+static const char *const ZP_INI[] = { "plugins/ZolikaPatch.ini", "ZolikaPatch.ini", NULL };
+static int keys_edit(const char *file, const char *k1, const char *v1, const char *k2, const char *v2, const char *backup);
 static void newest_save(const char *dir, int depth, time_t *best, char *out, size_t cap);
 static int count_saves(const char *dir, int depth);
 static int is_save(const char *n);
@@ -1311,6 +1314,16 @@ int jkiv_app_remove_changes(JkivApp *a, int g)
             n++;
         }
     }
+    /* r20: ZolikaPatch's BikeFeetFix on again (zolika_keys): only that line, the player's later changes to the ini stay */
+    for (const char *const *at = ZP_INI; *at; at++) {
+        char b[1024], real[1024];
+        if (pathf(b, sizeof b, "%s/backup/%s/zolika-ini/%s", a->s->system_root, GKEY[g], *at) != 0 || !jk_fs_exists(b)) continue;
+        if (ci_path(v->dir, *at, real, sizeof real) == 0 && keys_edit(real, "BikeFeetFix", "1", NULL, NULL, b) == 1) {
+            logf_(a, "remove %s: %s BikeFeetFix = 1 again", GKEY[g], *at);
+            n++;
+        }
+        (void)jk_fs_remove(b);
+    }
     /* JKIV's FusionFix: the player's own files back (USE MINE) */
     char ffj[512];
     game_state(a, g, "fusionfix.txt", ffj, sizeof ffj);
@@ -1367,6 +1380,37 @@ static int key_line(const char *line, size_t ll, const char *key, const char *va
     return 1;
 }
 
+/* line edits only: every line naming key k1 (or k2) gets its value; the file as it was is kept in backup once.
+ * 1 written, 0 nothing to change, -1 not read or not written */
+static int keys_edit(const char *file, const char *k1, const char *v1, const char *k2, const char *v2, const char *backup)
+{
+    size_t len = 0;
+    char *d = jk_fs_read(file, 4u << 20, &len);
+    if (!d) return -1;
+    char *out = malloc(len * 2 + 128);
+    if (!out) { free(d); return -1; }
+    size_t ol = 0;
+    int changed = 0, rc = 0;
+    for (size_t pos = 0; pos < len;) {
+        char *nl = memchr(d + pos, '\n', len - pos);
+        size_t ll = nl ? (size_t)(nl - (d + pos)) : len - pos;
+        const char *line = d + pos;
+        if (!key_line(line, ll, k1, v1, out, &ol, &changed) && !(k2 && key_line(line, ll, k2, v2, out, &ol, &changed))) {
+            memcpy(out + ol, line, ll);
+            ol += ll;
+        }
+        if (nl) out[ol++] = '\n';
+        pos += ll + (nl ? 1 : 0);
+    }
+    if (changed) {
+        if (!jk_fs_exists(backup)) { (void)jk_fs_mkdir_parent(backup); (void)jk_fs_copy_checked(file, backup, NULL); }
+        rc = jk_fs_write_atomic(file, out, ol) == 0 ? 1 : -1;
+    }
+    free(out);
+    free(d);
+    return rc;
+}
+
 /* the FusionFix keys JKIV sets at PLAY (design 7), in every FusionFix cfg of the game folder (plugins/ or the
  * folder itself, any letter case): FpsLimitPreset = 2 (Off: the frame rate is JKIV's, a leftover limiter would
  * break a real 60) and GraphicsAPI = 0 (DirectX 9, so FusionFix's d3d9 switch loads our client). Line edits only. */
@@ -1374,40 +1418,33 @@ static void ff_cfg_keys(JkivApp *a, int g)
 {
     static const char *const AT[] = { "plugins/GTAIV.EFLC.FusionFix.cfg", "GTAIV.EFLC.FusionFix.cfg", NULL };
     for (const char *const *at = AT; *at; at++) {
-        char cfg[1024];
-        if (ci_path(a->m.g[g].dir, *at, cfg, sizeof cfg) != 0) continue;
-        size_t len = 0;
-        char *d = jk_fs_read(cfg, 4u << 20, &len);
-        if (!d) continue;
-        char *out = malloc(len * 2 + 128);
-        if (!out) { free(d); continue; }
-        size_t ol = 0;
-        int changed = 0;
-        for (size_t pos = 0; pos < len;) {
-            char *nl = memchr(d + pos, '\n', len - pos);
-            size_t ll = nl ? (size_t)(nl - (d + pos)) : len - pos;
-            const char *line = d + pos;
-            if (!key_line(line, ll, "FpsLimitPreset", "2", out, &ol, &changed) && !key_line(line, ll, "GraphicsAPI", "0", out, &ol, &changed)) {
-                memcpy(out + ol, line, ll);
-                ol += ll;
-            }
-            if (nl) out[ol++] = '\n';
-            pos += ll + (nl ? 1 : 0);
-        }
-        if (changed) {
-            char b[1024];
-            pathf(b, sizeof b, "%s/backup/%s/fusionfix-cfg/%s", a->s->system_root, GKEY[g], *at);
-            if (!jk_fs_exists(b)) { (void)jk_fs_mkdir_parent(b); (void)jk_fs_copy_checked(cfg, b, NULL); }
-            if (jk_fs_write_atomic(cfg, out, ol) == 0) logf_(a, "fusionfix cfg %s: FpsLimitPreset = 2, GraphicsAPI = 0 (%s)", *at, GKEY[g]);
-        }
-        free(out);
-        free(d);
+        char cfg[1024], b[1024];
+        if (ci_path(a->m.g[g].dir, *at, cfg, sizeof cfg) != 0 || pathf(b, sizeof b, "%s/backup/%s/fusionfix-cfg/%s", a->s->system_root, GKEY[g], *at) != 0) continue;
+        if (keys_edit(cfg, "FpsLimitPreset", "2", "GraphicsAPI", "0", b) == 1) logf_(a, "fusionfix cfg %s: FpsLimitPreset = 2, GraphicsAPI = 0 (%s)", *at, GKEY[g]);
+    }
+}
+
+/* r20: ZolikaPatch's BikeFeetFix and FusionFix patch the same instruction of the game (0xBCB92B, feet on a standing bike).
+ * FusionFix looks for the game's own bytes there on a worker thread; when ZolikaPatch was first it finds none and the game
+ * dies about a second into its start (fault in FusionFix, RVA 0x6CB1B). So with FusionFix in the folder BikeFeetFix goes to
+ * 0: FusionFix makes the same fix. REMOVE sets it back. */
+static void zolika_keys(JkivApp *a, int g)
+{
+    const char *dir = a->m.g[g].dir;
+    char ini[1024], b[1024];
+    if (!has_ci(dir, "plugins/GTAIV.EFLC.FusionFix.asi") && !has_ci(dir, "GTAIV.EFLC.FusionFix.asi")) return;
+    for (const char *const *at = ZP_INI; *at; at++) {
+        if (ci_path(dir, *at, ini, sizeof ini) != 0 || pathf(b, sizeof b, "%s/backup/%s/zolika-ini/%s", a->s->system_root, GKEY[g], *at) != 0) continue;
+        int r = keys_edit(ini, "BikeFeetFix", "0", NULL, NULL, b);
+        if (r) logf_(a, "zolikapatch %s: BikeFeetFix = 0 %s (%s: FusionFix makes the same fix)", *at, r > 0 ? "set" : "NOT set", GKEY[g]);
     }
 }
 
 /* r11 (owner): warm caches ship in the PKG (jkiv-files/cache/<g>/<name>.dxvk-cache, jkiv-files/cache/radv/<tree>).
- * The DXVK state cache goes into cacheto (where the server reads and writes it) when the player's file is missing
- * or smaller than the shipped one; a bigger player cache is never touched (it already holds more). */
+ * The DXVK state cache goes into cacheto (where the server reads and writes it) when the player's file is missing;
+ * otherwise the shipped entries the player lacks are added and the player's own are kept. Size says nothing about
+ * content: a bigger player cache can still miss the shipped effects, and each one it misses stops a frame for the
+ * time of a shader compile. */
 static void seed_cache(JkivApp *a, const JkivCompose *c, int g)
 {
     char from[600];
@@ -1421,7 +1458,20 @@ static void seed_cache(JkivApp *a, const JkivCompose *c, int g)
         char src[1024], dst[1024];
         if (pathf(src, sizeof src, "%s/%s", from, e->d_name) != 0 || pathf(dst, sizeof dst, "%s/%s", c->cacheto, e->d_name) != 0) continue;
         long long have = jk_fs_exists(dst) ? jk_fs_size(dst) : -1, ship = jk_fs_size(src);
-        if (have >= ship) continue;
+        if (have > 0) {
+            enum { CACHE_MAX = 16 << 20 };
+            size_t sn = 0, on = 0, un = 0;
+            int added = 0;
+            unsigned char *sb = (unsigned char *)jk_fs_read(src, CACHE_MAX, &sn), *ob = (unsigned char *)jk_fs_read(dst, CACHE_MAX, &on);
+            unsigned char *ub = sb && ob ? jk_dxcache_union(sb, sn, ob, on, &un, &added) : NULL;
+            int rc = ub && added ? jk_fs_write_atomic(dst, ub, un) : 0, merged = ub != NULL;
+            free(sb); free(ob); free(ub);
+            if (merged) {
+                if (added) logf_(a, "state cache %s: %s, %d shipped pipelines (%lld -> %zu bytes)", rc ? "not merged" : "merged", dst, added, have, un);
+                continue;
+            }
+        }
+        if (have >= ship) continue; /* not a cache this launcher can read: as before */
         if (jk_fs_mkdir_parent(dst) == 0 && jk_fs_copy_checked(src, dst, NULL) == 0)
             logf_(a, "state cache warmed: %s (%lld -> %lld bytes)", dst, have, ship);
         else
@@ -1560,8 +1610,7 @@ static int save_dir(JkivApp *a, int g, char *out, size_t cap)
                 for (char *c = val; *c; c++) if (*c == '\\') *c = '/';
                 if (pathf(p, sizeof p, "%s/%s", v->dir, val) == 0) newest_save(p, 0, &best, out, cap);
             }
-        static const char *const ZP[] = { "plugins/ZolikaPatch.ini", "ZolikaPatch.ini", NULL };
-        for (const char *const *z = ZP; *z; z++)
+        for (const char *const *z = ZP_INI; *z; z++)
             if (ci_path(v->dir, *z, ini, sizeof ini) == 0 && ini_value(ini, "LocalSettingsPath", val, sizeof val) == 0 && !strcmp(val, "1")
                 && pathf(p, sizeof p, "%s/saves", v->dir) == 0)
                 newest_save(p, 0, &best, out, cap);
@@ -1763,6 +1812,7 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
         if (pathf(mp, sizeof mp, "%s/state/logcheck.txt", a->s->system_root) == 0) (void)write_text(mp, mt);
     }
     ff_cfg_keys(a, g);
+    zolika_keys(a, g);
     if (c.hud_dropped) logf_(a, "hud off for this play: logs need its profile line (%s)", c.hudyield);
     logf_(a, "play %s fps=%d hud=%d logs=%d cheats=%d tier=%s set=%s penv=%d env=%d senv=%zu", GKEY[g], v->fps60 ? 60 : 30, v->hud,
           a->m.logs_on, a->m.cheats_on, v->exe.recommended ? "recommended" : "general", a->eng.id, c.npenv, c.nenv, strlen(c.server_env));

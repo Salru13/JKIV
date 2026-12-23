@@ -121,6 +121,8 @@ env = VCFAST_FASTSYNC=1
 env = VCFAST_FRAMEGRID=33333
 env = VCFAST_FINSPLIT=2
 env = VCFAST_POPCAP=on:1024
+; r20: collision hull vertices scanned 4 at a time, same result bit for bit (test console, switched inside one fight: 53.5 -> 51.3 ms)
+env = VCFAST_HULLSCAN=1
 ; r17 tail knobs (test console, ABBA 2+2 on 1.0.8.0: freezes 3.3-4.4 -> 0.3-0.6 per min; no gain on VC, so IV only)
 env = VCFAST_PHYSHELP=1
 env = VCFAST_OVERLAPREAD=1
@@ -142,6 +144,8 @@ env = VCFAST_FASTSYNC=1
 env = VCFAST_FRAMEGRID=33333
 env = VCFAST_FINSPLIT=2
 env = VCFAST_POPCAP=on:1024
+; r20: collision hull vertices scanned 4 at a time, same result bit for bit (test console, switched inside one fight: 53.5 -> 51.3 ms)
+env = VCFAST_HULLSCAN=1
 env = VCFAST_PASSCULL=2
 env = VCFAST_VEGSORT=2
 env = VCFAST_X12GRASS=nodes

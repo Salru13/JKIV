@@ -2,11 +2,11 @@
 
 | Item | Value |
 |---|---|
-| Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 888,602,624 bytes |
-| PKG sha256 | `e3d955322e689c75c725e6d26b5427251919f07fb0743e442988c034fe446cb8` |
-| Built from | launcher commit `0637f81` (internal build id `JKIV 1.00 r19`) |
-| `jkiv-files/release.txt` | `0d37585b82927c696bcb42c5bf7bcc3b79740e3b28c7a5b30e0b8e662e12172c` (1712 files) |
-| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `967b133b…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
+| Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 888,668,160 bytes |
+| PKG sha256 | `7ca3eeb3894791e1823b12ee548b7698ff70390e9ed80be8c5293abfbf33bbee` |
+| Built from | launcher commit `f6157a8` (internal build id `JKIV 1.00 r20`) |
+| `jkiv-files/release.txt` | `62c138b456bacafdbb9811e96956a05d64cfb67fad794ebf33be91fa79527054` (1712 files) |
+| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `195c72c3…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
 
 How it was signed:
 - The owner signed `release.txt` himself, with the offline release key and his own passphrase.
@@ -66,3 +66,12 @@ The r17 package (sha256 `a95f8148…`) is tagged `v1.00-r17`.
 Every Vice City Nextgen zip ships an old `dsound.dll` ASI loader and `IVLodLights.asi` in the game folder. Beside JKIV's ASI loader the old one made FusionFix show "Old dsound.dll detected" and could load plugins twice. PLAY now sets both aside like the other unsupported files (never deleted; REMOVE JKIV PATCHES puts them back), so a freshly extracted VC + VCANGE folder ends up exactly like the tested console folder.
 Against r18 only the launcher (`relocated_wine_app.prx`), `docs/README.md` and the release files differ.
 The r18 package (sha256 `9a2b7d82…`) is tagged `v1.00-r18`.
+
+## Update (internal r20): fights without the long stops, no crash at start
+
+- **First explosions**: the long stops were effects whose shader pipelines were compiled in the middle of a frame. JKIV ships larger effect caches (VC 2,366 entries, GTA IV 2,089) and PLAY merges them into the player's own cache, which keeps every entry it already has. In a scripted fight on the test console the longest frame fell from 470 to 76 ms (VC) and from 848 to 68 ms (GTA IV). Steam, flame and hydrant effects were not collected.
+- **Collision calculation** (vcfast HULLSCAN): the vertex scan behind car wrecks runs four at a time with bit-identical results; about 2-2.5 ms less per frame in the heaviest fights. Average FPS there is not clearly higher (about 18 in VC, 23 in GTA IV); calm driving is unchanged.
+- **Crash at start**: `BikeFeetFix = 1` in `ZolikaPatch.ini` and FusionFix patch the same instruction, and the game could close before its first picture (6 of 13 starts on the test console; 0 of 11 with it off). PLAY sets `BikeFeetFix = 0`; FusionFix makes the same fix.
+The figures were measured with these files on the test console's bench launcher; the cache merge and the ini change in JKIV's launcher are covered by host tests.
+Against r19 exactly six signed files differ: the launcher (`relocated_wine_app.prx`), `engine.ini`, `vcfast-vc.asi` (5707abcd), `vcfast-iv.asi` (7941bfd3) and the two caches; plus `docs/README.md` and the release files.
+The r19 package (sha256 `e3d95532…`) is tagged `v1.00-r19`.
