@@ -15,7 +15,7 @@
 #   3. run the base tree's build-relocatable-wine-ps4.sh with JKIV's
 #      title id, the Blur seed off.
 #
-#   jkiv/title/build_title.sh            (JK_SKIP_TESTS=1 skips step 1)
+#   JK_BUILD=r21 jkiv/title/build_title.sh   (JK_SKIP_TESTS=1 skips step 1)
 #
 # Nothing outside $JK_TITLE_OUT is written; nothing is sent to a console.
 set -euo pipefail
@@ -27,6 +27,9 @@ OUT="${JK_TITLE_OUT:-$B/jkiv-title-r1}"
 UROOT="${JK_BASE_UROOT:-$B/mwbench-package002/base/uroot}"      # extracted bench package 282 payload
 TITLE_ID="${TITLE_ID:-JKIV00001}"
 BASE_MAIN_SHA=d4f56484184ee7c8a2f3f22ed71ef6f0f20ba01e0aa416ac6eb028e131cf43ed
+
+# the build name ("JKIV 1.00 r21" in About) is pinned here and in make_pkg.sh: a title without it is refused there anyway
+[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r21}" ] || { echo "build_title: JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r21}" >&2; exit 1; }
 
 say() { printf '== %s\n' "$*"; }
 need() { [ -e "$1" ] || { echo "build_title: missing $1" >&2; exit 1; }; }

@@ -28,7 +28,9 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
   VolumetricLights.asi, V-Handling.asi, ScriptHook.dll, ScriptHookHook.dll and bass.dll. PLAY moves them (never deletes them) to
   `/data/JKIV/System/backup/<game>/set-aside/` and says which; SETTINGS > RE-PATCH > REMOVE JKIV PATCHES puts them back.
   IVTweaker.asi (VC needs it), ZolikaPatch, XLivelessAddon and FusionFix stay. In `ZolikaPatch.ini` PLAY sets
-  `BikeFeetFix = 0`: FusionFix makes the same fix, and both at once can close the game while it starts.
+  `BikeFeetFix` to 0 (FusionFix makes the same fix, and both at once can close the game while it starts) and
+  `NoPhysicsSleep` to 0: wrecks and debris come to rest as in the original game, instead of costing time as long as they
+  are near you. REMOVE JKIV PATCHES gives both your own values again.
 
 ## Install
 
@@ -38,7 +40,7 @@ Use only copies you own. The official release is at github.com/Salru13/JKIV: its
    - GTA IV into `/data/JKIV/GTAIV`
    - Vice City Nextgen into `/data/JKIV/VC`
 4. Open JKIV, choose a side with left / right, press PLAY. The first PLAY of each side sets up its Windows files
-   (about a minute); later starts go straight in.
+   (a few minutes); later starts go straight in.
 
 ```
 /data/JKIV/
@@ -76,9 +78,17 @@ Frame pacing: 60 where possible, otherwise an even 30 (automatic). There is no f
 
 - **Game not found:** check the folder name and that `GTAIV.exe` is directly in it. Two folders with the same name
   in other letter case (`GTAIV` and `gtaiv`): keep one.
+- **GTAIV.exe is one folder too deep:** your copy made a folder inside the folder. Move everything in it one level up.
+- **"Game settings repaired" at PLAY:** a power cut or a crash had damaged a settings file of the Windows part. JKIV put a
+  fresh copy in and keeps the damaged one in `/data/JKIV/System/backup/<game>/registry/`. Press PLAY again; your saves and
+  JKIV settings are not affected.
+- **"The disk may be full" at PLAY:** JKIV could not write its files, and the game was not started. Free some space, then
+  press PLAY again.
+- **You copied the game folder in again:** just press PLAY. JKIV looks at the folder each time and puts its own files back.
 - **The game didn't start:** turn on logs in LOGS & SUPPORT, start once more, then save a support bundle and send it.
 - What JKIV changes in your game folder: `vcfast.asi` (the extra patches, 1.0.8.0 only), `xlive.dll` and
-  `plugins/XLivelessAddon.asi` + `.ini` (1.0.8.0 only), JKIV's FusionFix files when
-  you choose them, two FusionFix settings at PLAY (`FpsLimitPreset` = Off and `GraphicsAPI` = 0, the D3D9 path), and
-  the saves you import. Anything it replaces is backed up under `/data/JKIV/System/backup/` first; SETTINGS > RE-PATCH >
+  `plugins/XLivelessAddon.asi` + `.ini` (1.0.8.0 only), JKIV's FusionFix files
+  (unless you chose USE MINE), two FusionFix settings at PLAY (`FpsLimitPreset` = Off and `GraphicsAPI` = 0, the D3D9 path),
+  two values in `ZolikaPatch.ini` (Vice City Nextgen, see above), and the saves you import. Anything it replaces is
+  backed up under `/data/JKIV/System/backup/` first; SETTINGS > RE-PATCH >
   REMOVE JKIV PATCHES puts your own files back.

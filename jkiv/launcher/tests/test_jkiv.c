@@ -17,6 +17,11 @@
 
 #include <stdint.h>
 
+static const char *const SREG[2] = {
+    "WINE REGISTRY Version 2\n;; All keys relative to REGISTRY\\\\Machine\n\n#arch=win64\n\n[Software\\\\Test] 1794011080\n#time=1dd6e4e6106a200\n"
+    "\"A\"=\"9000\"\n\"B\"=dword:00000001\n",
+    "WINE REGISTRY Version 2\n;; All keys relative to REGISTRY\\\\User\\\\.Default\n\n#arch=win64\n\n[Software\\\\Test] 1794011076\n\"C\"=\"x\"\n",
+};
 static char T[256], FILES[320], ROOT[320], SYS[340], LOGS[340];
 
 static void put_bin(const char *path, const unsigned char *d, size_t n)
@@ -100,13 +105,20 @@ static void make_package(void)
              "XLivelessAddon.asi=%s/XLivelessAddon.asi XLivelessAddon.ini=%s/XLivelessAddon.ini >/dev/null",
              JK_ROOT_DIR, JK_ROOT_DIR, FILES, src, src, src, src, src, src, src, src);
     if (system(cmd) != 0) { fprintf(stderr, "make_engine_set failed\n"); exit(2); }
-    /* the seed: three folders and user.reg */
+    /* the seed: three folders and the three registry files */
     char sha[65], rel[128], idx[1024], seed[400];
     snprintf(seed, sizeof seed, "%s/seed", FILES);
     jk_sha256_hex(REG, strlen(REG), sha);
     snprintf(rel, sizeof rel, "objects/%s", sha);
     tmp_put(seed, rel, REG);
     snprintf(idx, sizeof idx, "JKSEED 1\nd drive_c\nd drive_c/windows\nd drive_c/windows/syswow64\nf %s %zu user.reg obj\n", sha, strlen(REG));
+    for (int i = 0; i < 2; i++) {
+        jk_sha256_hex(SREG[i], strlen(SREG[i]), sha);
+        snprintf(rel, sizeof rel, "objects/%s", sha);
+        tmp_put(seed, rel, SREG[i]);
+        size_t il = strlen(idx);
+        snprintf(idx + il, sizeof idx - il, "f %s %zu %s obj\n", sha, strlen(SREG[i]), i ? "userdef.reg" : "system.reg");
+    }
     tmp_put(seed, "index.txt", idx);
     /* GTA IV 1.0.8.0 with a foreign vcfast.asi, VC with its requirements */
     char p[600];
@@ -175,7 +187,7 @@ static void compose_limits(void)
                 CHECK(c.npenv <= 5);
                 CHECK(strlen(c.server_env) <= 259);
                 CHECK(!strcmp(c.vklift, "0x4cd"));
-                CHECK(!strcmp(c.flags, "diet scfast dskip"));
+                CHECK(!strcmp(c.flags, "diet scfast dskip texup vbmask"));
                 {   /* 30: the strict PACE + frame grid; 60: hold pacer (r16), no grid */
                     const char *pace = strstr(c.server_env, "DXVK_PS4_PACE=");
                     CHECK(pace && !strstr(pace + 1, "DXVK_PS4_PACE="));
@@ -184,6 +196,10 @@ static void compose_limits(void)
                     int grid = 0;
                     for (int i = 0; i < c.nenv; i++) grid |= !strcmp(c.env[i].name, "VCFAST_FRAMEGRID");
                     CHECK(grid == !f);
+                    /* planned flips (60p + SIMDT) ship in no game: owner 2026-12-24 felt no difference, not worth the control delay */
+                    int simdt = 0;
+                    for (int i = 0; i < c.nenv; i++) if (!strcmp(c.env[i].name, "VCFAST_SIMDT")) simdt++;
+                    CHECK(!simdt);
                     for (int i = 0; i < c.npenv; i++) CHECK(strcmp(c.penv[i].name, "DXVK_PS4_PACE"));
                 }
                 CHECK(!strstr(c.server_env, "STATE_CACHE_DIR"));
@@ -210,7 +226,7 @@ static void compose_limits(void)
                 for (int i = 0; i < c.nenv; i++) race |= !strcmp(c.env[i].name, "DXVK_PS4_RACE_LOCK") && !strcmp(c.env[i].val, "0");
                 CHECK(race);
                 CHECK(!strcmp(c.conf, f ? "conf60" : "conf30"));
-                CHECK(strstr(c.server_env, f ? "DXVK_PS4_PACE=60v/4000/12/2/4/5000" : "DXVK_PS4_PACE=60v/999/4/1/4/60000") != NULL);
+                CHECK(strstr(c.server_env, !f ? "DXVK_PS4_PACE=60v/999/4/1/4/60000" : "DXVK_PS4_PACE=60v/4000/12/2/4/5000") != NULL);
             }
     JkivComposeIn in = { "gtaiv", 1, 0, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
     CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
@@ -290,9 +306,9 @@ static void play_flow(void)
     snprintf(p, sizeof p, "%s/engine/dxvk.conf", SYS);
     CHECK(file_has(p, "maxFrameRate = 60"));   /* r17: never the 30 conf */
     snprintf(p, sizeof p, "%s/prefixes/gtaiv/user.reg", SYS);
-    CHECK(file_has(p, "DXVK_PS4_PACE=60v/4000/12/2/4/5000") && !file_has(p, "VCFAST_FRAMEGRID") && !file_has(p, "PACE=60v/999/"));
+    CHECK(file_has(p, "DXVK_PS4_PACE=60v/4000/12/2/4/5000") && !file_has(p, "VCFAST_SIMDT") && !file_has(p, "PACE=60p") && !file_has(p, "VCFAST_FRAMEGRID") && !file_has(p, "PACE=60v/999/"));
     snprintf(p, sizeof p, "%s/engine/flags.txt", SYS);
-    CHECK(file_is(p, "diet scfast dskip\n"));
+    CHECK(file_is(p, "diet scfast dskip texup vbmask\n"));
     /* I1: logs off writes no launcher log anywhere */
     CHECK(!tmp_exists(SYS, "state/launcher.log") && !tmp_exists(LOGS, "launcher.log"));
     /* installed now; GTA IV 60 with logs on: no second install */
@@ -495,7 +511,7 @@ static void fusionfix_cfg_anywhere(void)
 static void zolika_bike_fix(void)
 {
     static const char ZI[] = "[Options]\r\n; previously TLAD-exclusive (patch 5+)\r\nBikeFeetFix=1\r\nBikeFeetFixOther=1\r\nBikePhoneAnimsFix=0\r\n";
-    static const char WANT[] = "[Options]\r\n; previously TLAD-exclusive (patch 5+)\r\nBikeFeetFix = 0\r\nBikeFeetFixOther=1\r\nBikePhoneAnimsFix=0\r\n";
+    static const char WANT[] = "[Options]\r\n; previously TLAD-exclusive (patch 5+)\r\nBikeFeetFix=0\r\nBikeFeetFixOther=1\r\nBikePhoneAnimsFix=0\r\n";
     static const char LATER[] = "[Options]\r\nBikeFeetFix = 0\r\nBikePhoneAnimsFix=1\r\n", BACK[] = "[Options]\r\nBikeFeetFix = 1\r\nBikePhoneAnimsFix=1\r\n";
     tmp_put(ROOT, "VC/plugins/zolikapatch.INI", ZI);
     tmp_put(ROOT, "VC/plugins/GTAIV.EFLC.FusionFix.asi", "a FusionFix\n");
@@ -517,6 +533,231 @@ static void zolika_bike_fix(void)
     jkiv_app_free(&a);
     snprintf(p, sizeof p, "%s/VC/plugins", ROOT); tmp_rm_rf(p);
     snprintf(p, sizeof p, "%s/GTAIV/ZolikaPatch.ini", ROOT); unlink(p);
+}
+
+static void zk_ini(int g, const char *text) { tmp_put(ROOT, g ? "VC/plugins/ZolikaPatch.ini" : "GTAIV/plugins/ZolikaPatch.ini", text); }
+static int zk_is(int g, const char *text)
+{
+    char buf[4096];
+    int n = tmp_get(ROOT, g ? "VC/plugins/ZolikaPatch.ini" : "GTAIV/plugins/ZolikaPatch.ini", buf, sizeof buf);
+    if (n > 0 && !strcmp(buf, text)) return 1;
+    fprintf(stderr, "ini is: %s\n", n > 0 ? buf : "(none)");
+    return 0;
+}
+
+/* r21: NoPhysicsSleep goes to 0 at PLAY in Vice City only, and REMOVE gives every key the value the player had */
+static void zolika_physics_sleep(void)
+{
+    static const char REC[] = "backup/vc/zolika-ini/plugins/ZolikaPatch.ini.values", OLD[] = "backup/vc/zolika-ini/plugins/ZolikaPatch.ini";
+    JkivServices s = services();
+    static JkivApp a;
+    char why[300] = "", buf[4096], p[600];
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+#define PLAY_VC CHECK(jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0)
+#define REMOVE_VC (void)jkiv_app_remove_changes(&a, JKIV_VC)
+    /* 1. a fresh pack, no FusionFix in the folder: only NoPhysicsSleep changes; comments and look-alikes stay; undo = the same bytes */
+    static const char F1[] = "[Options]\r\nBikeFeetFix=1\r\n; NoPhysicsSleep=1 is slow\r\nNoPhysicsSleep=1\r\nNoPhysicsSleepX=1\r\nSkipIntro=0";
+    zk_ini(1, F1);
+    PLAY_VC;
+    CHECK(zk_is(1, "[Options]\r\nBikeFeetFix=1\r\n; NoPhysicsSleep=1 is slow\r\nNoPhysicsSleep=0\r\nNoPhysicsSleepX=1\r\nSkipIntro=0"));
+    PLAY_VC;   /* again: the record still holds the player's 1 */
+    CHECK(tmp_get(SYS, REC, buf, sizeof buf) > 0 && !strcmp(buf, "NoPhysicsSleep=1\n"));
+    REMOVE_VC;
+    CHECK(zk_is(1, F1) && !tmp_exists(SYS, REC) && !tmp_exists(SYS, OLD));
+    /* 2. FusionFix there, the other spelling, NoPhysicsSleep as the last line without a line end */
+    static const char F2[] = "[Options]\nBikeFeetFix = 1\n  nophysicssleep  =  1 ; note";
+    tmp_put(ROOT, "VC/plugins/GTAIV.EFLC.FusionFix.asi", "a FusionFix\n");
+    zk_ini(1, F2);
+    PLAY_VC;
+    CHECK(zk_is(1, "[Options]\nBikeFeetFix = 0\n  nophysicssleep  =  0 ; note"));
+    REMOVE_VC;
+    CHECK(zk_is(1, F2));
+    /* 3. a player who already ran r20: BikeFeetFix is 0 and the whole-file copy exists; since then he changed SkipIntro and
+     *    set NoPhysicsSleep to 2. REMOVE: 1 from the copy, 2 from the ini as it was at the r21 PLAY, his SkipIntro */
+    tmp_put(SYS, OLD, "[Options]\r\nBikeFeetFix=1\r\nNoPhysicsSleep=1\r\nSkipIntro=0\r\n");
+    zk_ini(1, "[Options]\r\nBikeFeetFix = 0\r\nNoPhysicsSleep=2\r\nSkipIntro=1\r\n");
+    PLAY_VC;
+    CHECK(zk_is(1, "[Options]\r\nBikeFeetFix = 0\r\nNoPhysicsSleep=0\r\nSkipIntro=1\r\n"));
+    REMOVE_VC;
+    CHECK(zk_is(1, "[Options]\r\nBikeFeetFix = 1\r\nNoPhysicsSleep=2\r\nSkipIntro=1\r\n"));
+    CHECK(!tmp_exists(SYS, REC) && !tmp_exists(SYS, OLD));
+    /* 4. the r20 copy, REMOVE before any r21 PLAY: only BikeFeetFix, the player's own NoPhysicsSleep 0 stays 0 */
+    tmp_put(SYS, OLD, "BikeFeetFix=1\nNoPhysicsSleep=1\n");
+    zk_ini(1, "BikeFeetFix = 0\nNoPhysicsSleep=0\n");
+    REMOVE_VC;
+    CHECK(zk_is(1, "BikeFeetFix = 1\nNoPhysicsSleep=0\n"));
+    /* 5. the player's own 0 before r21 is never turned into 1, also not when BikeFeetFix is recorded */
+    PLAY_VC;
+    CHECK(zk_is(1, "BikeFeetFix = 0\nNoPhysicsSleep=0\n"));
+    REMOVE_VC;
+    CHECK(zk_is(1, "BikeFeetFix = 1\nNoPhysicsSleep=0\n"));
+    /* 6. a value the player set after PLAY stays at REMOVE */
+    zk_ini(1, "NoPhysicsSleep=1\n");
+    PLAY_VC;
+    zk_ini(1, "NoPhysicsSleep=3\n");
+    REMOVE_VC;
+    CHECK(zk_is(1, "NoPhysicsSleep=3\n"));
+    /* 7. the pack copied in again between two PLAYs: 0 again, and the undo is the newest value */
+    zk_ini(1, "NoPhysicsSleep=2\n");
+    PLAY_VC;
+    zk_ini(1, "NoPhysicsSleep=1\n");
+    PLAY_VC;
+    CHECK(zk_is(1, "NoPhysicsSleep=0\n"));
+    REMOVE_VC;
+    CHECK(zk_is(1, "NoPhysicsSleep=1\n"));
+    /* 8. the key is not there: nothing is added, no record */
+    zk_ini(1, "[Options]\nSkipIntro=0\n");
+    PLAY_VC;
+    CHECK(zk_is(1, "[Options]\nSkipIntro=0\n") && !tmp_exists(SYS, REC) && !tmp_exists(SYS, OLD));
+    /* 9. GTA IV: the same ini there is not touched without FusionFix, and NoPhysicsSleep never */
+    zk_ini(0, "BikeFeetFix=1\nNoPhysicsSleep=1\n");
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    CHECK(zk_is(0, "BikeFeetFix=1\nNoPhysicsSleep=1\n"));
+    /* 10. the record cannot be written: the ini is left alone (never a change that cannot be undone), the game still starts */
+    if (geteuid() != 0) {
+        zk_ini(1, F1);
+        snprintf(p, sizeof p, "%s/backup/vc/zolika-ini/plugins", SYS);
+        CHECK(jk_fs_mkdir_p(p) == 0 && chmod(p, 0555) == 0);
+        PLAY_VC;
+        CHECK(zk_is(1, F1));
+        CHECK(chmod(p, 0755) == 0);
+        /* 11. the ini cannot be written at REMOVE: its record stays for the next REMOVE */
+        PLAY_VC;
+        snprintf(p, sizeof p, "%s/VC/plugins", ROOT);
+        CHECK(chmod(p, 0555) == 0);
+        REMOVE_VC;
+        CHECK(tmp_exists(SYS, REC));
+        CHECK(chmod(p, 0777) == 0);
+        REMOVE_VC;
+        CHECK(!tmp_exists(SYS, REC) && zk_is(1, F1) == 1);
+    }
+#undef PLAY_VC
+#undef REMOVE_VC
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/VC/plugins", ROOT); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/GTAIV/plugins", ROOT); tmp_rm_rf(p);
+}
+
+/* r21: PLAY looks at the folder as it is now, and vcfast.asi on disk decides, not only the record */
+static void vcfast_follows_the_package(void)
+{
+    static const char *const LEAF[2] = { "GTAIV", "VC" }, *const KEY[2] = { "gtaiv", "vc" };
+    static const char *const OURS[2] = { "vcfast iv stand-in\n", "vcfast vc stand-in\n" };
+    JkivServices s = services();
+    static JkivApp a;
+    char why[300] = "", asi[700], rel[80], p[700], dir[600];
+    for (int g = 0; g < 2; g++) {
+        snprintf(dir, sizeof dir, "%s/%s", ROOT, LEAF[g]);
+        snprintf(asi, sizeof asi, "%s/vcfast.asi", dir);
+        snprintf(rel, sizeof rel, "%s/vcfast.asi", LEAF[g]);
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && file_is(asi, OURS[g]));
+        /* an r20 folder: its vcfast.asi and its record (another checksum), then the r21 launcher opens */
+        size_t n = 0;
+        snprintf(p, sizeof p, "%s/games/%s/install.txt", SYS, KEY[g]);
+        char *rec = jk_fs_read(p, 1 << 20, &n), sha[65];
+        jk_sha256_hex(OURS[g], strlen(OURS[g]), sha);
+        CHECK(rec != NULL);
+        char *hit = rec ? strstr(rec, sha) : NULL;
+        CHECK(hit != NULL);
+        if (hit) { memset(hit, 'a', 64); CHECK(jk_fs_write_atomic(p, rec, n) == 0); }
+        free(rec);
+        tmp_put(ROOT, rel, "vcfast of r20\n");
+        jkiv_app_free(&a);
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+        CHECK(a.m.g[g].installed == JKIV_INST_UPDATE);
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && a.dec.start == 1 && file_is(asi, OURS[g]));
+        /* the record says r21, the file is an old one / the other game's / gone, all after JKIV opened: no rescan by hand */
+        static const char *const WRONG[] = { "vcfast of r20\n", "other", NULL };
+        for (const char *const *w = WRONG; *w; w++) {
+            tmp_put(ROOT, rel, !strcmp(*w, "other") ? OURS[!g] : *w);
+            CHECK(a.m.g[g].installed == JKIV_INST_OK);
+            CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && file_is(asi, OURS[g]));
+        }
+        CHECK(unlink(asi) == 0);
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && file_is(asi, OURS[g]));
+        /* opened with the wrong file there: "Update needed", not "Ready" */
+        tmp_put(ROOT, rel, "vcfast of r20\n");
+        jkiv_app_free(&a);
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[g].installed == JKIV_INST_UPDATE);
+        /* a write-protected folder: a clear message, no start, the old file whole */
+        if (geteuid() != 0) {
+            CHECK(chmod(dir, 0555) == 0);
+            memset(&a.dec, 0, sizeof a.dec);
+            CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) != 0 && a.dec.start == 0);
+            CHECK(!strcmp(a.m.msg_head, "E320") && a.m.msg_bad && strstr(a.m.msg, "the game was not started"));
+            CHECK(file_is(asi, "vcfast of r20\n"));
+            CHECK(chmod(dir, 0777) == 0);
+        }
+        /* the disk full at any one write: the game never starts with the wrong vcfast.asi, no half file, and no start = a message */
+        int stopped = 0;
+        for (int k = 0; k < 40; k++) {
+            tmp_put(ROOT, rel, "vcfast of r20\n");
+            memset(&a.dec, 0, sizeof a.dec);
+            a.m.screen = JKS_HOME; a.m.msg[0] = 0;
+            jk_fs_fail_after = k;
+            int rc = jkiv_app_prepare_play(&a, g, why, sizeof why);
+            int hitk = jk_fs_fail_after < 0;
+            jk_fs_fail_after = -1;
+            if (a.dec.start) CHECK(rc == 0 && file_is(asi, OURS[g]));
+            else { stopped++; CHECK(rc != 0 && a.m.screen == JKS_MESSAGE && a.m.msg_bad && a.m.msg[0]); }
+            CHECK(file_is(asi, OURS[g]) || file_is(asi, "vcfast of r20\n"));
+            if (!hitk) break;
+        }
+        CHECK(stopped >= 4);
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && file_is(asi, OURS[g]));
+        jkiv_app_free(&a);
+    }
+    /* the folder came by FTP after JKIV opened; then GTAIV.exe one folder too deep */
+    snprintf(dir, sizeof dir, "%s/GTAIV/GTAIV.exe", ROOT);
+    snprintf(p, sizeof p, "%s/GTAIV/My Game/GTAIV.exe", ROOT);
+    CHECK(jk_fs_mkdir_parent(p) == 0 && rename(dir, p) == 0);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && a.m.g[0].exe.state == JKIV_EXE_NONE);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) != 0 && !strcmp(a.m.msg_head, "E201") && strstr(a.m.msg, "folder My Game"));
+    CHECK(rename(p, dir) == 0);
+    CHECK(jkiv_app_prepare_play(&a, JKIV_GTAIV, why, sizeof why) == 0);
+    snprintf(p, sizeof p, "%s/GTAIV/My Game", ROOT); CHECK(rmdir(p) == 0);
+    jkiv_app_free(&a);
+}
+
+/* r21: a stop (disk full) in the middle of setting aside or laying FusionFix on leaves nothing that cannot be put back */
+static void journals_come_first(void)
+{
+    JkivServices s = services();
+    static JkivApp a;
+    char why[300] = "", p[700], ch[700], buf[256];
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+    tmp_put(ROOT, "VC/plugins/bass.dll", "bass\n");
+    jk_fs_fail_after = 0;   /* the journal */
+    CHECK(jkiv_app_set_aside(&a, JKIV_VC, buf, sizeof buf) < 0);
+    jk_fs_fail_after = -1;
+    CHECK(tmp_exists(ROOT, "VC/plugins/bass.dll"));
+    CHECK(jkiv_app_set_aside(&a, JKIV_VC, buf, sizeof buf) == 1 && jkiv_app_restore_set_aside(&a, JKIV_VC) == 1);
+    CHECK(tmp_exists(ROOT, "VC/plugins/bass.dll"));
+    snprintf(p, sizeof p, "%s/VC/plugins/bass.dll", ROOT); unlink(p);
+    /* FusionFix: whichever write fails, USE MINE brings the player's own file back */
+    char h[65], idx[200];
+    jk_sha256_hex("jkiv ff\n", 8, h);
+    snprintf(idx, sizeof idx, "%s plugins/GTAIV.EFLC.FusionFix.asi\n", h);
+    tmp_put(FILES, "fusionfix/vc/plugins/GTAIV.EFLC.FusionFix.asi", "jkiv ff\n");
+    tmp_put(FILES, "fusionfix/vc/files.txt", idx);
+    snprintf(p, sizeof p, "%s/VC/plugins/GTAIV.EFLC.FusionFix.asi", ROOT);
+    for (int k = 0; k < 30; k++) {
+        tmp_put(ROOT, "VC/plugins/GTAIV.EFLC.FusionFix.asi", "player ff\n");
+        jk_fs_fail_after = k;
+        (void)jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why);
+        int hit = jk_fs_fail_after < 0;
+        jk_fs_fail_after = -1;
+        CHECK(file_is(p, "player ff\n") || file_is(p, "jkiv ff\n"));
+        a.m.active = JKIV_VC; a.m.screen = JKS_FF; a.m.ff_focus = 1;
+        jkiv_app_press(&a, JK_PAD_CROSS);
+        CHECK(file_is(p, "player ff\n"));
+        snprintf(ch, sizeof ch, "%s/games/vc/ff-choice.txt", SYS); unlink(ch);
+        if (!hit) break;
+    }
+    jkiv_app_free(&a);
+    snprintf(p, sizeof p, "%s/fusionfix", FILES); tmp_rm_rf(p);
+    snprintf(p, sizeof p, "%s/VC/plugins", ROOT); tmp_rm_rf(p);
 }
 
 /* r11 (owner): warm caches ship in the PKG. At PLAY the shipped DXVK state cache goes in when the player's file is
@@ -882,6 +1123,235 @@ static void help_pages_fit(void)
     jkiv_app_press(&a, JK_PAD_LEFT);
     CHECK(a.m.help_page == 7);
     jkiv_app_free(&a);
+}
+
+/* r21: up to 96 values a list; every one of them reaches user.reg, the old ones go, and one too many stops PLAY */
+static int reg_count(const char *reg, const char *prefix)
+{
+    int n = 0;
+    for (const char *p = reg; (p = strstr(p, prefix)); p++) n++;
+    return n;
+}
+
+static void many_engine_values(void)
+{
+    static const char *const R21[] = { "VCFAST_INPUTFREE=md", "VCFAST_SEMFREE=1", "VCFAST_SIMPLEX=1", "VCFAST_FFLIGHTS=1", "VCFAST_PAIRFAST=15",
+                                       "VCFAST_PTXK=1", "VCFAST_AUDLOCK=1", "VCFAST_DLEND=1", "VCFAST_SCOAES=1", "VCFAST_SIMDT=vqs",
+                                       "DXVK_PS4_NATIVE_AFRAME_INLINE=1", NULL };
+    char ini[500], pdir[500], regp[600], why[300] = "", nv[80];
+    static char text[1 << 16];
+    snprintf(ini, sizeof ini, "%s/engines/std-38/engine.ini", FILES);
+    size_t len = 0, rl = 0;
+    char *orig = jk_fs_read(ini, 1 << 20, &len), *reg;
+    CHECK(orig != NULL);
+    if (!orig) return;
+    JkivEngine e;
+    static JkivCompose c;
+    char set[400];
+    snprintf(set, sizeof set, "%s/engines/std-38", FILES);
+    /* the count with every R21 knob and every switch on: both games fit */
+    for (int g = 0; g < 2; g++) {
+        size_t n = (size_t)snprintf(text, sizeof text, "%s\n[tier.%s]\n", orig, g ? "vc" : "gtaiv");
+        for (const char *const *k = R21; *k; k++) n += (size_t)snprintf(text + n, sizeof text - n, "env = %s\n", *k);
+        CHECK(jk_fs_write_atomic(ini, text, n) == 0 && jkiv_engine_load(set, &e, why, sizeof why) == 0);
+        JkivComposeIn in = { g ? "vc" : "gtaiv", 1, 1, 1, 1, "/data/JKIV/System", "/data/JKIV/Logs", 1 };
+        CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0 && c.nenv <= JKIV_KV_MAX);
+        printf("     %s with the R21 knobs, logs, cheats: %d of %d values, engine.ini %d of %d lines\n", in.game, c.nenv, JKIV_KV_MAX, e.n, JKIV_ENG_MAX_LINES);
+        jkiv_engine_free(&e);
+    }
+    /* [tier.<g>.fps60]: after [fps60], for that game's 1.0.8.0 only; another exe keeps the common pacer. The set has none: both are added here */
+    size_t tn = (size_t)snprintf(text, sizeof text, "%s\n[tier.vc.fps60]\nsenv = DXVK_PS4_PACE=60p/4000/12/2/4/5000\nenv = VCFAST_SIMDT=vqs\n[tier.gtaiv.fps60]\nsenv = DXVK_PS4_PACE=60p/4000/12/2/4/5000\nenv = VCFAST_SIMDT=vqs\n", orig);
+    CHECK(jk_fs_write_atomic(ini, text, tn) == 0 && jkiv_engine_load(set, &e, why, sizeof why) == 0);
+    for (int m = 0; m < 4; m++) {
+        JkivComposeIn in = { m & 1 ? "vc" : "gtaiv", m >> 1, 1, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
+        CHECK(jkiv_compose(&e, &in, &c, why, sizeof why) == 0);
+        int simdt = 0;
+        for (int i = 0; i < c.nenv; i++) simdt += !strcmp(c.env[i].name, "VCFAST_SIMDT");
+        CHECK((strstr(c.server_env, "PACE=60p/4000") != NULL) == (m >= 2) && (strstr(c.server_env, "PACE=60v/4000") != NULL) == (m < 2) && simdt == (m >= 2));
+    }
+    jkiv_engine_free(&e);
+    /* PLAY with 64, 65, 96 values: all in user.reg, once, and the r20 values that are not in the set any more are gone */
+    snprintf(pdir, sizeof pdir, "%s/prefixes/vc", SYS);
+    snprintf(regp, sizeof regp, "%s/user.reg", pdir);
+    CHECK(jkiv_engine_load(set, &e, why, sizeof why) == 0);
+    jkiv_engine_free(&e);
+    CHECK(jk_fs_write_atomic(ini, orig, len) == 0);
+    JkivServices s = services();
+    static JkivApp a;
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    jkiv_app_free(&a);
+    reg = jk_fs_read(regp, 1 << 22, &rl);
+    CHECK(reg != NULL);
+    int base = reg ? reg_count(reg, "\n\"DXVK_") + reg_count(reg, "\n\"VCFAST_") : 0;   /* r20's own set */
+    int keep = reg ? reg_count(reg, "\n\"TEMP\"") : 0;
+    CHECK(base > 40 && base < 64 && keep == 1);
+    free(reg);
+    static const int WANT[] = { 64, 65, 96, 97, 130, 0 };
+    for (const int *w = WANT; *w; w++) {
+        JkivKV old[2] = { { "VCFAST_OLD_R20", "1" }, { "DXVK_PS4_OLD_R20", "Z:\\old" } };
+        size_t n = (size_t)snprintf(text, sizeof text, "%s\n[tier.vc]\n", orig);
+        for (int i = 0; i < *w - base; i++) n += (size_t)snprintf(text + n, sizeof text - n, "env = VCFAST_T%03d=%0120d\n", i, i);
+        CHECK(jk_fs_write_atomic(ini, text, n) == 0);
+        CHECK(jkiv_reg_set_env(pdir, old, 2, why, sizeof why) >= 0);
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+        int rc = jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why);
+        reg = jk_fs_read(regp, 1 << 22, &rl);
+        CHECK(reg != NULL);
+        if (!reg) { jkiv_app_free(&a); continue; }
+        if (*w <= 96) {
+            CHECK(rc == 0 && a.dec.start == 1);
+            CHECK(reg_count(reg, "\n\"DXVK_") + reg_count(reg, "\n\"VCFAST_") == *w);
+            CHECK(!strstr(reg, "OLD_R20") && reg_count(reg, "\n\"TEMP\"") == 1);
+            for (int i = 0; i < *w - base; i++) { snprintf(nv, sizeof nv, "\n\"VCFAST_T%03d\"=\"", i); CHECK(reg_count(reg, nv) == 1); }
+        } else {
+            CHECK(rc != 0 && a.dec.start == 0 && !strcmp(a.m.msg_head, "E402") && a.m.msg_bad);
+            CHECK(strstr(a.m.msg, "too many engine values, no room for "));
+            CHECK(strstr(reg, "VCFAST_OLD_R20") && !strstr(reg, "VCFAST_T000"));   /* stopped before anything was written */
+        }
+        free(reg);
+        jkiv_app_free(&a);
+    }
+    /* radvg.env: 64, 96 lines all there, 97 stops */
+    for (int k = 0; k < 2; k++) {
+        size_t n = (size_t)snprintf(text, sizeof text, "%s\n[tier.vc]\n", orig);
+        for (int i = 0; i < (k ? 97 : 90); i++) n += (size_t)snprintf(text + n, sizeof text - n, "radv = MESA_T%03d=%0120d\n", i, i);
+        CHECK(jk_fs_write_atomic(ini, text, n) == 0 && jkiv_app_init(&a, &s, NULL) == 0);
+        int rc = jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why);
+        CHECK(k ? rc != 0 : rc == 0);
+        snprintf(nv, sizeof nv, "MESA_T089=");
+        char rp[600];
+        snprintf(rp, sizeof rp, "%s/radvg.env", SYS);
+        CHECK(file_has(rp, nv));
+        jkiv_app_free(&a);
+    }
+    CHECK(jk_fs_write_atomic(ini, orig, len) == 0);
+    free(orig);
+    CHECK(jkiv_app_init(&a, &s, NULL) == 0 && jkiv_app_prepare_play(&a, JKIV_VC, why, sizeof why) == 0);
+    jkiv_app_free(&a);
+}
+
+/* r21: registry files destroyed by a power cut or a kernel panic are put back at PLAY; healthy ones are never touched */
+static long long mtime_ns(const char *p)
+{
+    struct stat st;
+    return stat(p, &st) == 0 ? (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec + (long long)st.st_ino * 7 : -1;
+}
+
+static void registry_repair(void)
+{
+    static const char *const NAME[3] = { "system.reg", "user.reg", "userdef.reg" };
+    const char *const SEED[3] = { SREG[0], REG, SREG[1] };
+    static const char *const G[2] = { "gtaiv", "vc" };
+    JkivServices s = services();
+    static JkivApp a;
+    char why[300] = "", pdir[500], p[600], b[700];
+    for (int g = 0; g < 2; g++) {
+        snprintf(pdir, sizeof pdir, "%s/prefixes/%s", SYS, G[g]);
+        CHECK(jkiv_app_init(&a, &s, NULL) == 0);
+        for (int i = 0; i < 4 && jkiv_app_prepare_play(&a, g, why, sizeof why) != 0; i++) { }
+        CHECK(a.dec.start == 1);
+        /* healthy: grown by the game, a last line without its newline, a missing final value: only read */
+        for (int f = 0; f < 3; f++) {
+            size_t len = 0;
+            snprintf(p, sizeof p, "%s/%s", pdir, NAME[f]);
+            char *d = jk_fs_read(p, 1 << 20, &len);
+            CHECK(d != NULL);
+            if (!d) continue;
+            static const char *const MORE[] = { "\n[Game] 1\n\"K\"=\"v\"\n", "\n[Game] 1\n\"K\"=\"v\\\\\"", "\n[Game] 1\n\"K\"=dword:0000000f", NULL };
+            for (int m = 0; MORE[m]; m++) {
+                char *t = malloc(len + 80);
+                memcpy(t, d, len);
+                size_t n = len + (size_t)sprintf(t + len, "%s", MORE[m]);
+                CHECK(jk_fs_write_atomic(p, t, n) == 0);
+                long long was = mtime_ns(p);
+                a.dec.start = 0;
+                CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && a.dec.start == 1);
+                size_t n2 = 0;
+                char *t2 = jk_fs_read(p, 1 << 20, &n2);
+                CHECK(t2 && n2 == n && !memcmp(t, t2, n) && mtime_ns(p) == was);
+                free(t); free(t2);
+            }
+            CHECK(jk_fs_write_atomic(p, d, len) == 0);
+            free(d);
+        }
+        snprintf(b, sizeof b, "%s/backup/%s/registry", SYS, G[g]);
+        CHECK(!jk_fs_exists(b));
+        /* damaged: missing, empty, zeros, cut in a line, cut to under half, a zeroed tail, another file's text; and disk full */
+        for (int f = 0; f < 3; f++) {
+            int kept = 0;
+            for (int k = 0; k < 7; k++) {
+                char bad[4096];
+                snprintf(p, sizeof p, "%s/%s", pdir, NAME[f]);
+                size_t len = 0, bn = 0;
+                char *d = jk_fs_read(p, 1 << 20, &len);
+                CHECK(d != NULL);
+                if (!d) continue;
+                static char zero[65536];
+                const char *src = bad;
+                if (k == 1) bn = 0;
+                else if (k == 2) { src = zero; bn = len; }
+                else if (k == 3) { bn = len - 3; src = d; }
+                else if (k == 4) { bn = strlen(SEED[f]) / 3; src = d; }
+                else if (k == 5) { memset(d + len - 20, 0, 20); src = d; bn = len; }
+                else if (k == 6) { memset(d, 'x', 24); src = d; bn = len; }
+                CHECK(bn <= sizeof zero);
+                if (k == 0) CHECK(unlink(p) == 0); else put_bin(p, (const unsigned char *)src, bn);
+                if (k == 2) {   /* full disk first: a clear stop, the damaged file still there, no copy left over */
+                    for (int w = 0; w < 40; w++) {
+                        a.dec.start = 0;
+                        jk_fs_fail_after = w;
+                        int rc = jkiv_app_prepare_play(&a, g, why, sizeof why);
+                        jk_fs_fail_after = -1;
+                        CHECK(rc != 0 && a.dec.start == 0);
+                        if (!strcmp(a.m.msg_head, "E303")) {
+                            CHECK(strstr(a.m.msg, NAME[f]) && strstr(a.m.msg, "Free some space"));
+                            CHECK(jk_fs_size(p) == (long long)bn);
+                            snprintf(b, sizeof b, "%s.jkseed-part", p);
+                            CHECK(!jk_fs_exists(b));
+                            break;
+                        }
+                        CHECK(w < 39 && jk_fs_size(p) == (long long)bn);
+                    }
+                }
+                a.dec.start = 0;
+                CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) != 0 && a.dec.start == 0);
+                CHECK(!strcmp(a.m.msg_head, JK_S_REG_HEAD) && !a.m.msg_bad && strstr(a.m.msg, NAME[f]) && strstr(a.m.msg, "Press PLAY again"));
+                if (k) {
+                    snprintf(b, sizeof b, "%s/backup/%s/registry/%s.damaged-%d", SYS, G[g], NAME[f], ++kept);
+                    size_t kn = 0;
+                    char *kd = jk_fs_read(b, 1 << 20, &kn);
+                    CHECK(kn == bn && (bn == 0 ? jk_fs_exists(b) : kd && !memcmp(kd, src, bn)));
+                    free(kd);
+                }
+                if (f != 1) { size_t rn = 0; char *r = jk_fs_read(p, 1 << 20, &rn); CHECK(r && !strcmp(r, SEED[f])); free(r); }
+                else CHECK(file_has(p, "WINE REGISTRY Version 2\n") && file_has(p, "\n\"DXVK_PS4_") && file_has(p, "\"TEMP\""));   /* our settings are in again */
+                CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && a.dec.start == 1);
+                if (f == 1) CHECK(file_has(p, "\n\"VCFAST_") && file_has(p, "\n\"DXVK_PS4_"));
+                free(d);
+            }
+        }
+        /* all three at once, as after the panic of 2026-11-26 */
+        for (int f = 0; f < 3; f++) { snprintf(p, sizeof p, "%s/%s", pdir, NAME[f]); put_bin(p, (const unsigned char *)"", 0); }
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) != 0 && strstr(a.m.msg, "system.reg, user.reg, userdef.reg"));
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && a.dec.start == 1);
+        /* a folder or a link in its place cannot be judged: left alone */
+        snprintf(p, sizeof p, "%s/userdef.reg", pdir);
+        CHECK(unlink(p) == 0 && symlink("/dev/null", p) == 0);
+        CHECK(jkiv_app_prepare_play(&a, g, why, sizeof why) == 0 && a.dec.start == 1);
+        CHECK(unlink(p) == 0 && jkiv_app_prepare_play(&a, g, why, sizeof why) != 0 && jk_fs_size(p) == (long long)strlen(SREG[1]));
+        jkiv_app_free(&a);
+    }
+    /* a cut in the launcher's own write of user.reg, at every write: the file is the old one or the new one, never less */
+    snprintf(p, sizeof p, "%s/prefixes/vc/user.reg", SYS);
+    snprintf(pdir, sizeof pdir, "%s/prefixes/vc", SYS);
+    size_t l0 = 0;
+    char *old = jk_fs_read(p, 1 << 20, &l0);
+    JkivKV kv = { "VCFAST_CUT", "1" };
+    jk_fs_fail_after = 0;
+    CHECK(jkiv_reg_set_env(pdir, &kv, 1, why, sizeof why) < 0);
+    jk_fs_fail_after = -1;
+    CHECK(old && jk_fs_size(p) == (long long)l0 && !file_has(p, "VCFAST_CUT"));
+    free(old);
 }
 
 /* fastwait: 0 in r12 (A2 off); one engine.ini line turns it on, a [game.<g>] line overrides [common] */
@@ -1796,7 +2266,7 @@ static void r17_engine_lines(void)
             }
     /* the general tier: no tier lines, the cheat line only when ON */
     JkivComposeIn gen = { "gtaiv", 0, 1, 0, 0, "/data/JKIV/System", "/data/JKIV/Logs", 0 };
-    CHECK(jkiv_compose(&e, &gen, &c, why, sizeof why) == 0);
+    CHECK(jkiv_compose(&e, &gen, &c, why, sizeof why) == 0 && strstr(c.server_env, "DXVK_PS4_PACE=60v/4000/12/2/4/5000"));
     for (int i = 0; i < c.nenv; i++) CHECK(strncmp(c.env[i].name, "VCFAST_", 7));
     /* the shipped engine.ini: [fps60] keeps unset FRAMEGRID, the 30 entry is unchanged, no BINKCAP anywhere */
     char p[600];
@@ -1938,11 +2408,16 @@ int main(void)
     RUN(fusionfix_journal);
     RUN(fusionfix_cfg_anywhere);
     RUN(zolika_bike_fix);
+    RUN(zolika_physics_sleep);
+    RUN(vcfast_follows_the_package);
+    RUN(journals_come_first);
     RUN(warm_caches);
     RUN(player_text_plain);
     RUN(release_badge);
     RUN(server_log_self_check);
     RUN(fps60_default_and_migration);
+    RUN(many_engine_values);
+    RUN(registry_repair);
     RUN(fastwait_switch);
     RUN(help_pages_fit);
     RUN(repair_section);

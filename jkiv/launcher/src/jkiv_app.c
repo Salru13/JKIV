@@ -148,6 +148,18 @@ static int load_engine(JkivApp *a)
 
 /* ---- the game views ------------------------------------------------------------ */
 
+/* 1.0.8.0 only: the vcfast.asi in the game folder is this package's for this game (the record alone does not say so: the
+ * folder may have been copied in again since) */
+static int vcfast_in_place(const JkivApp *a, int g)
+{
+    const JkivGameView *v = &a->m.g[g];
+    char name[32], src[512], sha[65], got[65], p[1024];
+    if (!v->exe.recommended || !v->exe.variant) return 1;
+    snprintf(name, sizeof name, "vcfast.%s", v->exe.variant);
+    if (jkiv_engine_component(&a->eng, name, src, sizeof src, sha) != 0) return 1;   /* not shipped: nothing to compare */
+    return pathf(p, sizeof p, "%s/vcfast.asi", v->dir) == 0 && jk_fs_sha256(p, got, NULL) == 0 && !strcmp(got, sha);
+}
+
 static void expected_install(const JkivApp *a, int g, char *out, size_t cap)
 {
     const JkivGameView *v = &a->m.g[g];
@@ -363,7 +375,7 @@ static int journal_add(JkivApp *a, int g, const char *line)
 static int backup_path(JkivApp *a, int g, const char *stamp, const char *rel, char *out, size_t cap, char *bk, size_t bkcap);
 static int ini_value(const char *path, const char *key, char *out, size_t cap);
 static const char *const ZP_INI[] = { "plugins/ZolikaPatch.ini", "ZolikaPatch.ini", NULL };
-static int keys_edit(const char *file, const char *k1, const char *v1, const char *k2, const char *v2, const char *backup);
+static int zolika_undo(JkivApp *a, int g);
 static void newest_save(const char *dir, int depth, time_t *best, char *out, size_t cap);
 static int count_saves(const char *dir, int depth);
 static int is_save(const char *n);
@@ -533,7 +545,7 @@ static void scan_game(JkivApp *a, int g)
         char sd[512];
         seed_dir(a, sd, sizeof sd);
         if (have) strip_journal(have);
-        if (have && !strcmp(have, want) && jk_seed_state(sd, pd) == 1) v->installed = JKIV_INST_OK;
+        if (have && !strcmp(have, want) && jk_seed_state(sd, pd) == 1 && vcfast_in_place(a, g)) v->installed = JKIV_INST_OK;
         else if (have) v->installed = JKIV_INST_UPDATE;
         free(have);
     }
@@ -655,7 +667,8 @@ static int backup_then_copy(JkivApp *a, int g, const char *src, const char *dst,
     char got[65];
     snprintf(before, 65, "none");
     jkiv_cpy(bk, bkcap, "-");
-    if (jk_fs_exists(dst) && jk_fs_sha256(dst, got, NULL) == 0) {
+    if (jk_fs_exists(dst)) {
+        if (jk_fs_sha256(dst, got, NULL) != 0) return -1;   /* cannot be read, so cannot be backed up: it stays */
         snprintf(before, 65, "%s", got);
         if (strcmp(got, want)) {
             char b[1024];
@@ -725,7 +738,7 @@ static int install_game(JkivApp *a, int g)
         char name[32], before[65], bk[600];
         snprintf(name, sizeof name, "vcfast.%s", v->exe.variant);
         if (jkiv_engine_component(&a->eng, name, src, sizeof src, sha) == 0) {
-            if (backup_then_copy(a, g, src, dst, sha, stamp, "vcfast.asi", before, bk, sizeof bk) != 0) { jk_fs_tick_fn = NULL; return message(a, "E320", 1, "%s", JK_S_E310); }
+            if (backup_then_copy(a, g, src, dst, sha, stamp, "vcfast.asi", before, bk, sizeof bk) != 0) { jk_fs_tick_fn = NULL; return message(a, "E320", 1, JK_S_E320, GNAME[g]); }
             if (strcmp(before, sha))
                 snprintf(jnew, sizeof jnew, "journal vcfast.asi before %s after %s backup %s at %s\n", before, sha, bk, stamp);
         }
@@ -739,7 +752,7 @@ static int install_game(JkivApp *a, int g)
             if (backup_path(a, g, stamp, "vcfast.asi", b, sizeof b, bk, sizeof bk) != 0 || jk_fs_mkdir_parent(b) != 0
                 || jk_fs_copy_checked(dst, b, got) != 0 || jk_fs_remove(dst) != 0) {
                 jk_fs_tick_fn = NULL;
-                return message(a, "E320", 1, "%s", JK_S_E310);
+                return message(a, "E320", 1, JK_S_E320, GNAME[g]);
             }
             logf_(a, "general patches: vcfast.asi -> %s", b);
             snprintf(jnew, sizeof jnew, "journal vcfast.asi before %s after removed backup %s at %s\n", got, bk, stamp);
@@ -774,6 +787,18 @@ static int install_game(JkivApp *a, int g)
 /* ---- FusionFix (design 7) -------------------------------------------------------------- */
 
 static void add_name(char *list, size_t cap, const char *name);
+
+/* the FusionFix journal: the "put" / "dir" lines so far and the backup set */
+static int ff_journal(const char *path, const char *lines, const char *bs)
+{
+    size_t cap = strlen(lines) + strlen(bs) + 16;
+    char *t = malloc(cap);
+    if (!t) return -1;
+    snprintf(t, cap, "%sbackup %s\n", lines, bs);
+    int rc = write_text(path, t);
+    free(t);
+    return rc;
+}
 
 /* r17 (owner requirement 5): a clean folder gets the full JKIV setup with no menu step, so PLAY and RE-APPLY lay JKIV's
  * FusionFix on (sha-checked per files.txt), unless the player chose USE MINE (games/<g>/ff-choice.txt = mine). A
@@ -822,7 +847,8 @@ static int ff_lay_on(JkivApp *a, int g, char *list, size_t lcap)
                     jl += (size_t)snprintf(jtext + jl, sizeof jtext - jl, "%s", line);
             }
         }
-        if (backup_then_copy(a, g, src, dst, sha[i], bs, real, before, bk, sizeof bk) != 0) { rc = -1; break; }
+        /* r21: which backup set, and the files laid on so far, are on disk before the next file is replaced */
+        if (ff_journal(journal, jtext, bs) != 0 || backup_then_copy(a, g, src, dst, sha[i], bs, real, before, bk, sizeof bk) != 0) { rc = -1; break; }
         laid++;
         if (list && laid <= 3) add_name(list, lcap, real);
         snprintf(line, sizeof line, "put %s\n", real);
@@ -832,8 +858,7 @@ static int ff_lay_on(JkivApp *a, int g, char *list, size_t lcap)
         }
     }
     ff_free(rel, sha, n);
-    jl += (size_t)snprintf(jtext + jl, sizeof jtext - jl, "backup %s\n", bs);
-    if (laid && write_text(journal, jtext) != 0) rc = -1;
+    if (laid && ff_journal(journal, jtext, bs) != 0) rc = -1;
     if (laid) logf_(a, "fusionfix %s: %d files laid on", GKEY[g], laid);
     ff_detect(a, g);
     return rc ? -1 : laid;
@@ -850,7 +875,7 @@ static int ff_use_jkiv(JkivApp *a, int g)
     if (n <= 0) return message(a, JK_S_FF_HEAD, 1, "%s", JK_S_FF_NOT_SHIPPED);
     ff_choice(a, g, cp, sizeof cp);
     (void)jk_fs_remove(cp);   /* back to the default: PLAY keeps JKIV's FusionFix in place */
-    if (ff_lay_on(a, g, NULL, 0) < 0) return message(a, "E320", 1, "%s", JK_S_E310);
+    if (ff_lay_on(a, g, NULL, 0) < 0) return message(a, "E320", 1, JK_S_E320, GNAME[g]);
     return message(a, JK_S_FF_HEAD, 0, "%s", JK_S_FF_DONE);
 }
 
@@ -968,7 +993,7 @@ int jkiv_app_repair(JkivApp *a, int g)
             && !(jk_fs_exists(dst) && jk_fs_sha256(dst, got, NULL) == 0 && !strcmp(got, sha))) {
             stamp_now(a, stamp, sizeof stamp);
             if (backup_then_copy(a, g, src, dst, sha, stamp, "vcfast.asi", before, bk, sizeof bk) != 0)
-                return message(a, "E320", 1, "%s", JK_S_E310);
+                return message(a, "E320", 1, JK_S_E320, GNAME[g]);
             fixed++;
             add_name(list, sizeof list, "vcfast.asi");
         }
@@ -976,12 +1001,12 @@ int jkiv_app_repair(JkivApp *a, int g)
     /* r17: JKIV's FusionFix laid on (backup + journal), unless the player chose USE MINE; the player's .cfg stays */
     if (!ff_mine_chosen(a, g)) {
         char ffl[200] = "";
-        if ((r = ff_lay_on(a, g, ffl, sizeof ffl)) < 0) return message(a, "E320", 1, "%s", JK_S_E310);
+        if ((r = ff_lay_on(a, g, ffl, sizeof ffl)) < 0) return message(a, "E320", 1, JK_S_E320, GNAME[g]);
         if (r) { fixed += r; add_name(list, sizeof list, ffl); }
     }
     {   /* r17: JKIV's ASI loader and XLivelessAddon, laid on like vcfast (the player's ini stays) */
         char put[120] = "";
-        if ((r = put_loader(a, g, put, sizeof put)) < 0) return message(a, "E320", 1, "%s", JK_S_E310);
+        if ((r = put_loader(a, g, put, sizeof put)) < 0) return message(a, "E320", 1, JK_S_E320, GNAME[g]);
         if (r) { fixed += r; add_name(list, sizeof list, put); }
     }
     {   /* r14: mods that stop the game on PS4, copied in again */
@@ -1121,20 +1146,29 @@ static int aside_move(JkivApp *a, int g, const char *src, const char *rel, const
         else snprintf(bk, sizeof bk, "backup/%s/set-aside/%s.%d", GKEY[g], rel, k);
         if (pathf(dst, sizeof dst, "%s/%s", a->s->system_root, bk) != 0) return -1;
     } while (jk_fs_exists(dst) && ++k < 100);
-    if (jk_fs_rename(src, dst) != 0 && (jk_fs_mkdir_parent(dst) != 0 || jk_fs_copy_checked(src, dst, NULL) != 0 || jk_fs_remove(src) != 0)) {
-        logf_(a, "set-aside %s: %s could not be moved", GKEY[g], rel);
-        if (list && cap) jkiv_cpy(list, cap, rel);
-        return -1;
-    }
+    /* the journal line first (r21): a stop between the two leaves a line without a copy, which every reader skips; the
+     * other way round the player's file would be aside with nothing to bring it back */
     size_t jl = 0;
     char *old = jk_fs_read(jp, 1 << 20, &jl);
     size_t need = jl + strlen(rel) + strlen(bk) + 16;
     char *nt = malloc(need);
+    int ok = 0;
     if (nt) {
         snprintf(nt, need, "%saside\t%s\t%s\n", old ? old : "", rel, bk);
-        if (jk_fs_mkdir_parent(jp) != 0 || write_text(jp, nt) != 0) logf_(a, "set-aside %s: journal not written", GKEY[g]);
+        ok = write_text(jp, nt) == 0;
+        if (!ok) logf_(a, "set-aside %s: journal not written", GKEY[g]);
     }
-    free(nt); free(old);
+    free(nt);
+    if (ok && jk_fs_rename(src, dst) != 0 && (jk_fs_mkdir_parent(dst) != 0 || jk_fs_copy_checked(src, dst, NULL) != 0 || jk_fs_remove(src) != 0)) {
+        ok = 0;
+        if (old) (void)write_text(jp, old); else (void)jk_fs_remove(jp);
+    }
+    free(old);
+    if (!ok) {
+        logf_(a, "set-aside %s: %s could not be moved", GKEY[g], rel);
+        if (list && cap) jkiv_cpy(list, cap, rel);
+        return -1;
+    }
     if (list && cap) add_name(list, cap, name);
     logf_(a, "set-aside %s: %s -> %s", GKEY[g], rel, bk);
     return 1;
@@ -1314,16 +1348,7 @@ int jkiv_app_remove_changes(JkivApp *a, int g)
             n++;
         }
     }
-    /* r20: ZolikaPatch's BikeFeetFix on again (zolika_keys): only that line, the player's later changes to the ini stay */
-    for (const char *const *at = ZP_INI; *at; at++) {
-        char b[1024], real[1024];
-        if (pathf(b, sizeof b, "%s/backup/%s/zolika-ini/%s", a->s->system_root, GKEY[g], *at) != 0 || !jk_fs_exists(b)) continue;
-        if (ci_path(v->dir, *at, real, sizeof real) == 0 && keys_edit(real, "BikeFeetFix", "1", NULL, NULL, b) == 1) {
-            logf_(a, "remove %s: %s BikeFeetFix = 1 again", GKEY[g], *at);
-            n++;
-        }
-        (void)jk_fs_remove(b);
-    }
+    n += zolika_undo(a, g);
     /* JKIV's FusionFix: the player's own files back (USE MINE) */
     char ffj[512];
     game_state(a, g, "fusionfix.txt", ffj, sizeof ffj);
@@ -1424,20 +1449,156 @@ static void ff_cfg_keys(JkivApp *a, int g)
     }
 }
 
-/* r20: ZolikaPatch's BikeFeetFix and FusionFix patch the same instruction of the game (0xBCB92B, feet on a standing bike).
- * FusionFix looks for the game's own bytes there on a worker thread; when ZolikaPatch was first it finds none and the game
- * dies about a second into its start (fault in FusionFix, RVA 0x6CB1B). So with FusionFix in the folder BikeFeetFix goes to
- * 0: FusionFix makes the same fix. REMOVE sets it back. */
+/* ---- ZolikaPatch.ini: single values changed at PLAY, each put back at REMOVE ------------------------------- */
+
+/* the value of a "Key=1" / "Key = 1" line (any letter case): 1 = this line sets key; at and vl = where its value is */
+static int ini_line_value(const char *line, size_t ll, const char *key, size_t *at, size_t *vl)
+{
+    size_t kl = strlen(key), i = 0;
+    while (i < ll && (line[i] == ' ' || line[i] == '\t')) i++;
+    if (ll - i < kl || strncasecmp(line + i, key, kl)) return 0;
+    i += kl;
+    while (i < ll && (line[i] == ' ' || line[i] == '\t')) i++;
+    if (i >= ll || line[i] != '=') return 0;
+    i++;
+    while (i < ll && (line[i] == ' ' || line[i] == '\t')) i++;
+    *at = i;
+    while (i < ll && !strchr(" \t\r;", line[i])) i++;
+    *vl = i - *at;
+    return 1;
+}
+
+/* the value of key in the text (the first line that sets it); 0 found, -1 no such line (or a value too long to keep) */
+static int ini_text_value(const char *d, size_t len, const char *key, char *out, size_t cap)
+{
+    for (size_t pos = 0; pos < len;) {
+        const char *nl = memchr(d + pos, '\n', len - pos);
+        size_t ll = nl ? (size_t)(nl - (d + pos)) : len - pos, at, vl;
+        if (ini_line_value(d + pos, ll, key, &at, &vl)) {
+            if (vl >= cap) return -1;
+            memcpy(out, d + pos + at, vl);
+            out[vl] = 0;
+            return 0;
+        }
+        pos += ll + 1;
+    }
+    return -1;
+}
+
+/* every line that sets key to from gets the value to; spelling, spaces and every other byte stay. malloc'd text or NULL */
+static char *ini_text_set(const char *d, size_t len, const char *key, const char *from, const char *to, size_t *outlen)
+{
+    size_t lines = 1, tl = strlen(to), fl = strlen(from), ol = 0;
+    for (size_t i = 0; i < len; i++) lines += d[i] == '\n';
+    char *out = malloc(len + lines * tl + 1);
+    if (!out) return NULL;
+    for (size_t pos = 0; pos < len;) {
+        const char *line = d + pos, *nl = memchr(line, '\n', len - pos);
+        size_t ll = nl ? (size_t)(nl - line) : len - pos, at, vl, whole = ll + (nl ? 1 : 0);
+        if (ini_line_value(line, ll, key, &at, &vl) && vl == fl && !memcmp(line + at, from, fl)) {
+            memcpy(out + ol, line, at); ol += at;
+            memcpy(out + ol, to, tl); ol += tl;
+            memcpy(out + ol, line + at + vl, whole - at - vl); ol += whole - at - vl;
+        } else {
+            memcpy(out + ol, line, whole); ol += whole;
+        }
+        pos += whole;
+    }
+    *outlen = ol;
+    return out;
+}
+
+static int zolika_files(const JkivApp *a, int g, const char *at, char *b, char *rec, size_t cap)
+{
+    return pathf(b, cap, "%s/backup/%s/zolika-ini/%s", a->s->system_root, GKEY[g], at) != 0
+        || pathf(rec, cap, "%s/backup/%s/zolika-ini/%s.values", a->s->system_root, GKEY[g], at) != 0 ? -1 : 0;
+}
+
+/* one value of the ini to 0. The player's own value goes into <backup>.values ("Key=value", one line per key) first: no
+ * record, no edit. r20 kept a copy of the whole file instead, made before it changed BikeFeetFix: from there comes that
+ * one value only (the player may have changed the others since). 1 set, 0 nothing to do (key not there, or 0), -1 failed */
+static int zolika_zero(const char *ini, const char *key, const char *b, const char *rec)
+{
+    char val[64], old[64], rv[64], text[256] = "";
+    size_t len = 0, rl = 0, bl = 0, ol = 0;
+    char *d = jk_fs_read(ini, 4u << 20, &len);
+    if (!d) return -1;
+    if (ini_text_value(d, len, key, val, sizeof val) != 0 || !strcmp(val, "0")) { free(d); return 0; }
+    static const char *const KEYS[] = { "BikeFeetFix", "NoPhysicsSleep", NULL };
+    char *r = jk_fs_read(rec, 4096, &rl), *w = r ? NULL : jk_fs_read(b, 4u << 20, &bl);
+    for (const char *const *k = KEYS; *k; k++) {
+        const char *keep = NULL;
+        if (!strcmp(*k, key)) keep = val;   /* also when recorded before: the player set it again since */
+        else if (r && ini_text_value(r, rl, *k, rv, sizeof rv) == 0) keep = rv;
+        else if (w && !strcmp(*k, "BikeFeetFix") && ini_text_value(w, bl, *k, old, sizeof old) == 0) keep = old;
+        if (keep) snprintf(text + strlen(text), sizeof text - strlen(text), "%s=%s\n", *k, keep);
+    }
+    free(r); free(w);
+    int rc = -1;
+    if (write_text(rec, text) == 0) {
+        if (!jk_fs_exists(b)) (void)jk_fs_copy_checked(ini, b, NULL);
+        char *out = ini_text_set(d, len, key, val, "0", &ol);
+        if (out && jk_fs_write_atomic(ini, out, ol) == 0) rc = 1;
+        free(out);
+    }
+    free(d);
+    return rc;
+}
+
+/* PLAY. BikeFeetFix (r20): ZolikaPatch and FusionFix patch the same instruction of the game (0xBCB92B, feet on a standing
+ * bike). FusionFix looks for the game's own bytes there on a worker thread; when ZolikaPatch was first it finds none and
+ * the game dies about a second into its start (fault in FusionFix, RVA 0x6CB1B). So with FusionFix in the folder it goes
+ * to 0: FusionFix makes the same fix.
+ * NoPhysicsSleep (r21), Vice City only: the pack ships 1, wrecks and debris then never come to rest and keep costing time
+ * after a fight; 0 is the game's own rule. GTA IV's folder is not touched: the game does not load ZolikaPatch there. */
 static void zolika_keys(JkivApp *a, int g)
 {
     const char *dir = a->m.g[g].dir;
-    char ini[1024], b[1024];
-    if (!has_ci(dir, "plugins/GTAIV.EFLC.FusionFix.asi") && !has_ci(dir, "GTAIV.EFLC.FusionFix.asi")) return;
+    int ff = has_ci(dir, "plugins/GTAIV.EFLC.FusionFix.asi") || has_ci(dir, "GTAIV.EFLC.FusionFix.asi");
     for (const char *const *at = ZP_INI; *at; at++) {
-        if (ci_path(dir, *at, ini, sizeof ini) != 0 || pathf(b, sizeof b, "%s/backup/%s/zolika-ini/%s", a->s->system_root, GKEY[g], *at) != 0) continue;
-        int r = keys_edit(ini, "BikeFeetFix", "0", NULL, NULL, b);
-        if (r) logf_(a, "zolikapatch %s: BikeFeetFix = 0 %s (%s: FusionFix makes the same fix)", *at, r > 0 ? "set" : "NOT set", GKEY[g]);
+        char ini[1024], b[1024], rec[1024];
+        int r;
+        if (ci_path(dir, *at, ini, sizeof ini) != 0 || zolika_files(a, g, *at, b, rec, sizeof b) != 0) continue;
+        if (ff && (r = zolika_zero(ini, "BikeFeetFix", b, rec)))
+            logf_(a, "zolikapatch %s: BikeFeetFix = 0 %s (%s: FusionFix makes the same fix)", *at, r > 0 ? "set" : "NOT set", GKEY[g]);
+        if (g == JKIV_VC && (r = zolika_zero(ini, "NoPhysicsSleep", b, rec)))
+            logf_(a, "zolikapatch %s: NoPhysicsSleep = 0 %s (%s: the game's own rule)", *at, r > 0 ? "set" : "NOT set", GKEY[g]);
     }
+}
+
+/* REMOVE: every value JKIV set to 0 gets the player's own value again; a value the player changed since stays, and so
+ * does the rest of the ini. The record goes when the ini is written (or gone). Returns how many files were changed */
+static int zolika_undo(JkivApp *a, int g)
+{
+    static const char *const KEYS[] = { "BikeFeetFix", "NoPhysicsSleep", NULL };
+    int n = 0;
+    for (const char *const *at = ZP_INI; *at; at++) {
+        char ini[1024], b[1024], rec[1024], val[64], now[64];
+        if (zolika_files(a, g, *at, b, rec, sizeof b) != 0 || (!jk_fs_exists(b) && !jk_fs_exists(rec))) continue;
+        int have = jk_fs_exists(rec), changed = 0, ok = 1;
+        size_t rl = 0, len = 0, ol = 0;
+        char *r = jk_fs_read(have ? rec : b, 4u << 20, &rl), *d = NULL;
+        if (ci_path(a->m.g[g].dir, *at, ini, sizeof ini) == 0) {
+            d = jk_fs_read(ini, 4u << 20, &len);
+            ok = r && d;
+            for (const char *const *k = KEYS; ok && *k; k++) {
+                if (!have && strcmp(*k, "BikeFeetFix")) continue;   /* r20's whole-file copy: the one key r20 changed */
+                if (ini_text_value(r, rl, *k, val, sizeof val) != 0 || !strcmp(val, "0")) continue;
+                if (ini_text_value(d, len, *k, now, sizeof now) != 0 || strcmp(now, "0")) continue;
+                char *out = ini_text_set(d, len, *k, "0", val, &ol);
+                if (!out) { ok = 0; break; }
+                free(d); d = out; len = ol; changed = 1;
+                logf_(a, "remove %s: %s %s = %s again", GKEY[g], *at, *k, val);
+            }
+            if (ok && changed && jk_fs_write_atomic(ini, d, len) != 0) ok = 0;
+        }
+        free(r); free(d);
+        if (!ok) { logf_(a, "remove %s: %s not written, its record stays", GKEY[g], *at); continue; }
+        n += changed;
+        (void)jk_fs_remove(rec);
+        (void)jk_fs_remove(b);
+    }
+    return n;
 }
 
 /* r11 (owner): warm caches ship in the PKG (jkiv-files/cache/<g>/<name>.dxvk-cache, jkiv-files/cache/radv/<tree>).
@@ -1681,11 +1842,61 @@ int jkiv_app_import_saves(JkivApp *a, int g)
     return n;
 }
 
+/* GTAIV.exe one folder too deep (GTAIV/<name>/GTAIV.exe): 1 and the folder's name */
+static int nested_game(const char *dir, char *name, size_t cap)
+{
+    DIR *dp = opendir(dir);
+    if (!dp) return 0;
+    struct dirent *e;
+    int hit = 0;
+    while (!hit && (e = readdir(dp))) {
+        char p[1300];
+        if (e->d_name[0] == '.' || strlen(e->d_name) >= cap || pathf(p, sizeof p, "%s/%s", dir, e->d_name) != 0 || !jk_fs_is_dir(p)) continue;
+        if ((hit = has_ci(p, "GTAIV.exe"))) jkiv_cpy(name, cap, e->d_name);
+    }
+    closedir(dp);
+    return hit;
+}
+
+/* r21: a registry file that a power cut or a kernel panic destroyed stops every later start. The seed's copy goes in, the
+ * damaged one is kept in System/backup/<g>/registry/. Healthy files are only read. Files repaired (names to list), -1 failed. */
+static int repair_registry(JkivApp *a, int g, const char *pd, char *names, size_t ncap)
+{
+    static const char *const REGF[] = { "system.reg", "user.reg", "userdef.reg" };
+    char sd[512];
+    int n = 0;
+    names[0] = 0;
+    seed_dir(a, sd, sizeof sd);
+    for (size_t i = 0; i < sizeof REGF / sizeof REGF[0]; i++) {
+        int st = jk_seed_reg_state(sd, pd, REGF[i]);
+        if (st < 0) logf_(a, "registry %s: %s could not be checked, left as it is", GKEY[g], REGF[i]);
+        if (st != 0) continue;
+        char kept[600], why[300] = "";
+        int k = 1;
+        do {
+            if (pathf(kept, sizeof kept, "%s/backup/%s/registry/%s.damaged-%d", a->s->system_root, GKEY[g], REGF[i], k) != 0) return -1;
+        } while (jk_fs_exists(kept) && ++k < 1000);
+        if (jk_seed_restore(sd, a->s->app_roots, a->s->napp_roots, pd, REGF[i], kept, why, sizeof why) != 0) {
+            logf_(a, "registry %s: %s", GKEY[g], why);
+            jkiv_cpy(names, ncap, REGF[i]);
+            return -1;
+        }
+        logf_(a, "registry %s: %s was damaged or missing; the seed's copy put in (old: %s)", GKEY[g], REGF[i], jk_fs_exists(kept) ? kept : "none");
+        size_t l = strlen(names);
+        snprintf(names + l, ncap - l, "%s%s", l ? ", " : "", REGF[i]);
+        n++;
+    }
+    return n;
+}
+
 int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
 {
     JkivGameView *v = &a->m.g[g];
     if (!a->eng_ok) { jkiv_cpy(why, cap, a->eng_why); logf_(a, "engine set: %s", a->eng_why); return message(a, "E402", 1, "%s", JK_S_E402); }
+    scan_game(a, g);   /* r21: the folder as it is now, not as it was when JKIV opened (files may have come by FTP since) */
     if (v->found == -1) return message(a, "E205", 1, JK_S_E205, v->dir, v->other);
+    char deep[300];
+    if (v->exe.state == JKIV_EXE_NONE && nested_game(v->dir, deep, sizeof deep)) return message(a, "E201", 1, JK_S_E201_DEEP, deep, GLEAF[g]);
     if (v->exe.state == JKIV_EXE_NONE) return message(a, "E201", 1, "%s", g == JKIV_GTAIV ? JK_S_E201 : JK_S_E201_VC);
     if (v->exe.state == JKIV_EXE_BAD) return message(a, "E203", 1, "%s", JK_S_E203);
     /* r17 (owner, restated): JKIV is made for GTA IV 1.0.8.0, but no version is ever refused: the Complete Edition and
@@ -1707,8 +1918,8 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
         scan_game(a, g);
         if (v->installed != JKIV_INST_OK) return message(a, "E310", 1, "%s", JK_S_E310);
     }
-    if (put_loader(a, g, NULL, 0) < 0) return message(a, "E320", 1, "%s", JK_S_E310);   /* r17: laid on, backed up */
-    if (!ff_mine_chosen(a, g) && ff_lay_on(a, g, NULL, 0) < 0) return message(a, "E320", 1, "%s", JK_S_E310);   /* r17: FusionFix */
+    if (put_loader(a, g, NULL, 0) < 0) return message(a, "E320", 1, JK_S_E320, GNAME[g]);   /* r17: laid on, backed up */
+    if (!ff_mine_chosen(a, g) && ff_lay_on(a, g, NULL, 0) < 0) return message(a, "E320", 1, JK_S_E320, GNAME[g]);   /* r17: FusionFix */
     if (g == JKIV_GTAIV && v->iv_req) return message(a, "E211", 1, "%s", JK_S_E211);   /* could not be supplied */
     /* your own saves first (r12): when any came in, say so and wait for the next PLAY. Saves waiting with no save
      * folder yet: say once (System/state/import-wait-<g>) how to get one, then PLAY goes on */
@@ -1726,10 +1937,10 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
             if (ir != 0 && a->m.screen == JKS_MESSAGE) return -1;
         }
     }
-    JkivCompose c;
+    static JkivCompose c;   /* 140 KB: not on the stack */
     JkivComposeIn in = { GKEY[g], v->exe.recommended, v->fps60, v->hud, a->m.logs_on, a->s->system_root, a->s->logs_dir,
                          a->eng.cap_cheats && a->m.cheats_on };
-    if (jkiv_compose(&a->eng, &in, &c, why, cap) != 0) { logf_(a, "compose: %s", why); return message(a, "E402", 1, "%s", JK_S_E402); }
+    if (jkiv_compose(&a->eng, &in, &c, why, cap) != 0) { logf_(a, "compose: %s", why); return message(a, "E402", 1, "%s (%s)", JK_S_E402, why); }
     /* the profile */
     char base[512], bsha[65], name[32];
     snprintf(name, sizeof name, "profile.%s", GKEY[g]);
@@ -1755,8 +1966,12 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
     /* the prefix environment */
     char pd[512];
     prefix_dir(a, g, pd, sizeof pd);
+    char fixed[80];
+    int fx = repair_registry(a, g, pd, fixed, sizeof fixed);
+    if (fx < 0) return message(a, "E303", 1, JK_S_REG_FAIL, fixed);
     int rr = jkiv_reg_set_env(pd, c.env, c.nenv, why, cap);
     if (rr < 0) return message(a, "E302", 1, "%s %s", JK_S_E301, why);
+    if (fx > 0) return message(a, JK_S_REG_HEAD, 0, JK_S_REG_MSG, fixed, GKEY[g]);   /* JKIV's settings are in again */
     /* the dxvk conf for this start, the lift mask and the RADV config (read by the vulkan slot) */
     if (c.conf[0]) {
         char csrc[512], csha[65], cdst[512];
@@ -1768,7 +1983,8 @@ int jkiv_app_prepare_play(JkivApp *a, int g, char *why, size_t cap)
     pathf(vp, sizeof vp, "%s/vklift_g.txt", a->s->system_root);
     snprintf(vt, sizeof vt, "%s\n", c.vklift[0] ? c.vklift : "0x0");
     if (write_text(vp, vt) != 0) return message(a, "E310", 1, "%s", JK_S_E310);
-    char rp[512], rt[4096];
+    char rp[512];
+    static char rt[JKIV_KV_MAX * (sizeof(JkivKV) + 2)];   /* room for every line: none is cut */
     size_t rl = 0;
     rt[0] = 0;
     for (int i = 0; i < c.nradv && rl < sizeof rt - 1; i++) rl += (size_t)snprintf(rt + rl, sizeof rt - rl, "%s=%s\n", c.radv[i].name, c.radv[i].val);
@@ -1858,6 +2074,41 @@ static void add_logs(const char *dir, const char **list, int *n, int max, char s
     closedir(dp);
 }
 
+/* System/state/folder-<g>.txt for the support bundle: the game folder's subfolders and its program and settings files
+ * (top level and plugins/), with size and checksum. No saves, no game data, nothing else by name. */
+static int folder_listing(JkivApp *a, int g, char *out, size_t cap)
+{
+    static const char *const EXT[] = { ".asi", ".dll", ".exe", ".ini", ".cfg", NULL };
+    const JkivGameView *v = &a->m.g[g];
+    if (v->found != 1 || pathf(out, cap, "%s/state/folder-%s.txt", a->s->system_root, GKEY[g]) != 0) return -1;
+    enum { TMAX = 32768 };
+    char *t = malloc(TMAX), dir[1024];
+    if (!t) return -1;
+    size_t n = (size_t)snprintf(t, TMAX, "%s %s\n", GLEAF[g], v->exe.label);
+    for (int sub = 0; sub < 2; sub++) {
+        if (!sub) jkiv_cpy(dir, sizeof dir, v->dir);
+        else if (ci_path(v->dir, "plugins", dir, sizeof dir) != 0) break;
+        DIR *dp = opendir(dir);
+        if (!dp) continue;
+        struct dirent *e;
+        while ((e = readdir(dp)) && n + 400 < TMAX) {
+            char p[1300], sha[65];
+            size_t l = strlen(e->d_name);
+            if (e->d_name[0] == '.' || pathf(p, sizeof p, "%s/%s", dir, e->d_name) != 0) continue;
+            if (jk_fs_is_dir(p)) { n += (size_t)snprintf(t + n, TMAX - n, "%s%s/\n", sub ? "plugins/" : "", e->d_name); continue; }
+            const char *const *x = EXT;
+            while (*x && (l < 4 || strcasecmp(e->d_name + l - 4, *x))) x++;
+            if (!*x) continue;
+            if (jk_fs_sha256(p, sha, NULL) != 0) snprintf(sha, sizeof sha, "?");
+            n += (size_t)snprintf(t + n, TMAX - n, "%s%s  %lld  %.16s\n", sub ? "plugins/" : "", e->d_name, jk_fs_size(p), sha);
+        }
+        closedir(dp);
+    }
+    int rc = write_text(out, t);
+    free(t);
+    return rc;
+}
+
 static void do_bundle(JkivApp *a)
 {
     static char store[48][512];
@@ -1869,6 +2120,7 @@ static void do_bundle(JkivApp *a)
         add_logs(p, list, &n, 40, store);
         if (n < 46 && pathf(store[n], 512, "%s/profiles/jkiv-%s.profile", a->s->system_root, GKEY[g]) == 0 && jk_fs_exists(store[n])) { list[n] = store[n]; n++; }
         if (n < 46) { game_state(a, g, "install.txt", store[n], 512); if (jk_fs_exists(store[n])) { list[n] = store[n]; n++; } }
+        if (n < 46 && folder_listing(a, g, store[n], 512) == 0) { list[n] = store[n]; n++; }
         if (n < 46) { game_state(a, g, "fusionfix.txt", store[n], 512); if (jk_fs_exists(store[n])) { list[n] = store[n]; n++; } }
     }
     if (n < 48 && pathf(store[n], 512, "%s/radvg.env", a->s->system_root) == 0 && jk_fs_exists(store[n])) { list[n] = store[n]; n++; }

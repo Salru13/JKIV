@@ -2,11 +2,11 @@
 
 | Item | Value |
 |---|---|
-| Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 888,668,160 bytes |
-| PKG sha256 | `7ca3eeb3894791e1823b12ee548b7698ff70390e9ed80be8c5293abfbf33bbee` |
-| Built from | launcher commit `f6157a8` (internal build id `JKIV 1.00 r20`) |
-| `jkiv-files/release.txt` | `62c138b456bacafdbb9811e96956a05d64cfb67fad794ebf33be91fa79527054` (1712 files) |
-| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `195c72c3…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
+| Package | `JKIV-1.00.pkg` (IV0000-JKIV00001_00-JKIV000000000001), 888,995,840 bytes |
+| PKG sha256 | `b78a0afa66b0c3349c955fd360cb518c3c7a38c82ae58061d7f01cd0d3ac8100` |
+| Built from | launcher commit `5173c69` (internal build id `JKIV 1.00 r21`) |
+| `jkiv-files/release.txt` | `0eec37ed3c56a66d030bd13eb8036be936eafc4fc00472e771b6254cf67109e7` (1712 files) |
+| `jkiv-files/release.sig` | Ed25519, 64 bytes (sha256 `93eeceb1…`), key ID `AC6DB37B` (public key in `jkiv/launcher/src/jk_release_key.h`) |
 
 How it was signed:
 - The owner signed `release.txt` himself, with the offline release key and his own passphrase.
@@ -75,3 +75,13 @@ The r18 package (sha256 `9a2b7d82…`) is tagged `v1.00-r18`.
 The figures were measured with these files on the test console's bench launcher; the cache merge and the ini change in JKIV's launcher are covered by host tests.
 Against r19 exactly six signed files differ: the launcher (`relocated_wine_app.prx`), `engine.ini`, `vcfast-vc.asi` (5707abcd), `vcfast-iv.asi` (7941bfd3) and the two caches; plus `docs/README.md` and the release files.
 The r19 package (sha256 `e3d95532…`) is tagged `v1.00-r19`.
+
+## Update (internal r21): faster in the heaviest fights
+
+- **Engine**: client and native server built with profiles recorded in both games; less work per frame in input, collision pairs, particles, matrices and script unpacking. In a scripted fight with explosions and police: VC 19.2 -> 22.4 FPS, GTA IV 21.7 -> 23.0 FPS. The aim of 5 ms per frame was not reached in GTA IV's heaviest fights.
+- **VC, after a fight**: PLAY sets `NoPhysicsSleep = 0` in `ZolikaPatch.ini`, so wrecks and debris come to rest as in the original game: 25-28 instead of 18-21.5 FPS in the 30 seconds after the fight. A small gameplay change.
+- **PLAY checks the game folder every time**, puts an old or missing JKIV file right, and replaces Windows settings files destroyed by a crash or power cut (the damaged ones are kept).
+- **Known**: when the player is arrested in VC the game loads the police station's area again and the picture can stop for about 0.15-0.3 s; r20 has the same kind of stop. A car spawned inside a wall can fall through the ground, in r20 (3 of 12 tries) as in r21 (4 of 12); the game puts it back on the street. A start that hung in earlier tests was never explained; it did not return in 119 starts with r21's files.
+The figures were measured on the test console's bench launcher with the test twin of the client; the changes in JKIV's launcher are covered by host tests.
+Against r20 exactly eight signed files differ: the launcher (`relocated_wine_app.prx`), the native server (`dxvknative.prx`, 99c920bc), the client (`d3d9.dll`, d301627a), `engine.ini`, `vcfast-vc.asi` (4a498a9d), `vcfast-iv.asi` (96dd6531) and the two caches; plus `docs/README.md` and the release files.
+The r20 package (sha256 `7ca3eeb3…`) is tagged `v1.00-r20`.

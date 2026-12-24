@@ -158,7 +158,7 @@ static int put_kv(JkivKV *list, int *n, const char *nv, const JkivComposeIn *in,
         if (!(isalnum((unsigned char)*c) || *c == '_')) return fail(why, cap, "bad name in engine line: %s", nv);
     for (int i = 0; i < *n; i++)
         if (!strcmp(list[i].name, name)) { jkiv_cpy(list[i].val, sizeof list[i].val, val); return 0; }
-    if (*n >= JKIV_KV_MAX) return fail(why, cap, "too many engine values%s", NULL);
+    if (*n >= JKIV_KV_MAX) return fail(why, cap, "too many engine values, no room for %s", name);
     jkiv_cpy(list[*n].name, sizeof list[0].name, name);
     jkiv_cpy(list[*n].val, sizeof list[0].val, val);
     (*n)++;
@@ -216,16 +216,18 @@ int jkiv_compose(const JkivEngine *e, const JkivComposeIn *in, JkivCompose *o, c
     const char *g = in->game;
     const char *fps = in->fps60 ? "fps60" : "fps30";
     const char *order[10];
-    char s1[64], s2[64], s3[64];
+    char s1[64], s2[64], s3[64], s4[64];
     snprintf(s1, sizeof s1, "game.%s", g);
     snprintf(s2, sizeof s2, "tier.%s", g);
     snprintf(s3, sizeof s3, "game.%s.%s", g, fps);
+    snprintf(s4, sizeof s4, "tier.%s.%s", g, fps);   /* r21: a frame setting that needs vcfast.asi, so never without it */
     int k = 0;
     order[k++] = "common";
     order[k++] = s1;
     if (in->tier) order[k++] = s2;
     order[k++] = fps;
     order[k++] = s3;
+    if (in->tier) order[k++] = s4;
     if (in->cheats) order[k++] = "cheats.on";
     order[k++] = in->hud ? "hud.on" : "hud.off";
     order[k++] = in->logs ? "logs.on" : "logs.off";

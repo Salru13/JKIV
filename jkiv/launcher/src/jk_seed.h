@@ -46,4 +46,18 @@ int jk_seed_import(const char *seed_dir, const char *const *app_roots, int nroot
  * seed's marker; 0 an import is needed (PATCH). */
 int jk_seed_state(const char *seed_dir, const char *prefix_dir);
 
+/* r21: a power cut or a kernel panic while Wine saves its registry leaves a file of zeros, an empty one or a cut one,
+ * and every later start aborts. Reads prefix_dir/rel (a Wine registry file) and says:
+ *   1 healthy (or the seed does not have this file);
+ *   0 damaged: missing, empty, no "WINE REGISTRY Version" header, a zero byte (Wine's text never holds one), a last
+ *     line that is cut, or under half the seed's size (Wine's files only grow from there);
+ *  -1 not known (not a regular file, a read error, no usable seed): the caller leaves it alone. */
+int jk_seed_reg_state(const char *seed_dir, const char *prefix_dir, const char *rel);
+
+/* Puts the seed's prefix_dir/rel in place of a damaged file. The new file is written next to it, checked against its
+ * pin and flushed first; only then the damaged one is renamed to kept (must not exist) and the new one takes its name.
+ * 0 done; -1 with why (disk full, damaged package): the file is as it was, or missing, which the next call repairs. */
+int jk_seed_restore(const char *seed_dir, const char *const *app_roots, int nroots, const char *prefix_dir,
+                    const char *rel, const char *kept, char *why, size_t cap);
+
 #endif

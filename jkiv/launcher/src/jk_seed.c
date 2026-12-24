@@ -495,3 +495,77 @@ done:
     index_free(&ix);
     return rc;
 }
+
+/* ---- damaged registry files (r21) --------------------------------------------------------------- */
+
+static const Entry *entry_of(const Index *ix, const char *rel)
+{
+    for (int i = 0; i < ix->n; i++)
+        if (ix->e[i].kind == 'f' && !strcmp(ix->e[i].rel, rel)) return &ix->e[i];
+    return NULL;
+}
+
+/* A last line without its newline: 1 when it is still a whole one (a file edited by hand), 0 when it is cut. */
+static int whole_line(const char *l, size_t n)
+{
+    if (n && l[n - 1] == '\r') n--;
+    size_t v = 0;
+    for (size_t i = 0; i + 1 < n && !v; i++)
+        if (l[i + 1] == '=' && ((l[i] == '"' && i) || (l[i] == '@' && !i))) v = i + 2;
+    if (!v || v >= n) return 0;
+    if (n - v == 14 && !memcmp(l + v, "dword:", 6)) return strspn(l + v + 6, "0123456789abcdefABCDEF") >= 8;
+    if (!memchr(l + v, '"', n - v - 1) || l[n - 1] != '"') return 0;
+    size_t b = 0;
+    while (n - 2 - b > v && l[n - 2 - b] == '\\') b++;
+    return b % 2 == 0;
+}
+
+int jk_seed_reg_state(const char *seed_dir, const char *prefix_dir, const char *rel)
+{
+    static const char HEAD[] = "WINE REGISTRY Version ";
+    char path[1024], why[200];
+    struct stat st;
+    Index ix;
+    if (!prefix_dir || jk_fs_join(path, sizeof path, prefix_dir, rel) < 0) return -1;
+    if (index_load(seed_dir, &ix, why, sizeof why) < 0) return -1;
+    const Entry *e = entry_of(&ix, rel);
+    long long want = e ? e->size : -1;
+    index_free(&ix);
+    if (want < 0) return 1;
+    if (lstat(path, &st) != 0) return errno == ENOENT ? 0 : -1;
+    if (!S_ISREG(st.st_mode)) return -1;
+    if (st.st_size == 0 || st.st_size < want / 2) return 0;
+    size_t len = 0;
+    char *d = jk_fs_read(path, 64u << 20, &len);
+    if (!d) return -1;
+    int ok = len >= sizeof HEAD - 1 && !memcmp(d, HEAD, sizeof HEAD - 1) && !memchr(d, 0, len);
+    if (ok && d[len - 1] != '\n') {
+        size_t s = len;
+        while (s && d[s - 1] != '\n') s--;
+        ok = whole_line(d + s, len - s);
+    }
+    free(d);
+    return ok;
+}
+
+int jk_seed_restore(const char *seed_dir, const char *const *app_roots, int nroots, const char *prefix_dir,
+                    const char *rel, const char *kept, char *why, size_t cap)
+{
+    char path[1024], src[1024], part[1100];
+    struct stat st;
+    Index ix;
+    if (!prefix_dir || !kept || jk_fs_join(path, sizeof path, prefix_dir, rel) < 0) { say(why, cap, "bad arguments", NULL); return -1; }
+    if (index_load(seed_dir, &ix, why, cap) < 0) return -1;
+    const Entry *e = entry_of(&ix, rel);
+    int rc = -1;
+    snprintf(part, sizeof part, "%s.jkseed-part", path);
+    if (!e || no_link_inside(prefix_dir, rel) < 0) say(why, cap, "%s is not a file of the prefix seed", rel);
+    else if (source_of(e, seed_dir, app_roots, nroots, src, sizeof src) < 0 || !jk_fs_exists(src)) say(why, cap, "the package is missing %s; reinstall JKIV", rel);
+    else if (jk_fs_copy_checked(src, part, e->sha) < 0) say(why, cap, "%s could not be written (disk full?)", rel);
+    else if (lstat(path, &st) == 0 && (lstat(kept, &st) == 0 || jk_fs_mkdir_parent(kept) < 0 || jk_fs_rename(path, kept) < 0)) say(why, cap, "the damaged %s could not be kept", rel);
+    else if (jk_fs_rename(part, path) < 0) say(why, cap, "%s could not be put in place", rel);
+    else rc = 0;
+    if (rc) (void)unlink(part);
+    index_free(&ix);
+    return rc;
+}

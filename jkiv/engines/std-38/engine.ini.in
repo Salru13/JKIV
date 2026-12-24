@@ -35,9 +35,9 @@ xliveless = XLivelessAddon.asi @SHA:XLivelessAddon.asi@
 xliveless_ini = XLivelessAddon.ini @SHA:XLivelessAddon.ini@
 
 ; the components (source notes only, not shown to the player)
-; server = clean prod 040b55db, dev hooks compiled out (sce_module/dxvknative.prx)
-; client = d3d9 clean prod 0271c3ce
-; vcfast.vc = vcfast r17 release asi (menu v2 + CT tail + film knobs, prod build), pinned in make_pkg.sh
+; server = r21 clean prod 99c920bc (PGO), dev hooks compiled out (sce_module/dxvknative.prx)
+; client = d3d9 r21 clean prod d301627a (PGO)
+; vcfast.vc = vcfast r21 release asi (prod build), pinned in make_pkg.sh
 ; vcfast.iv = its GTA IV 1.0.8.0 image twin, pinned in make_pkg.sh
 ; asi_loader = Ultimate ASI Loader as xlive.dll (ThirteenAG, MIT), sha256 f8a9852c, pinned in make_engine_set.py
 ; xliveless = XLivelessAddon.asi (ThirteenAG; no licence text published; included by the owner's decision), 97a750da; xliveless_ini = the
@@ -49,7 +49,8 @@ xliveless_ini = XLivelessAddon.ini @SHA:XLivelessAddon.ini@
 penv = PW_NATIVE_ALERT_UMTX=1
 penv = PW_SYNC_SPIN_US=0
 penv = DXVK_CONFIG_FILE=@SYS@/engine/dxvk.conf
-flags = diet scfast dskip
+; texup (r21): one staging buffer for a whole texture instead of one per level; vbmask (r21): fewer buffer checks before each draw. Same picture
+flags = diet scfast dskip texup vbmask
 # A2 fast waits: OFF in r12 (lead: lost wakes in A2, auto-reset Set+Reset race and PulseEvent -> a start can hang).
 # 0 = the launcher removes <prefix>/pw_fastwait (pre-A2 behaviour). A fixed A2.1 goes on only after a console
 # start-loop test. A [game.<g>] fastwait line overrides this one for that game.
@@ -123,6 +124,18 @@ env = VCFAST_FINSPLIT=2
 env = VCFAST_POPCAP=on:1024
 ; r20: collision hull vertices scanned 4 at a time, same result bit for bit (test console, switched inside one fight: 53.5 -> 51.3 ms)
 env = VCFAST_HULLSCAN=1
+; r21: one measured set, tested together on the test console (r20, r21, r21, r20): input calls answered from a cache, semaphores without a
+; kernel call, cheaper pair search, particles, matrices and display lists, sound lock, script loading
+env = VCFAST_INPUTFREE=1
+env = VCFAST_SEMFREE=1
+env = VCFAST_SIMPLEX=1
+env = VCFAST_PTXK=1
+env = VCFAST_PAIRFAST=7
+env = VCFAST_AUDLOCK=1
+env = VCFAST_DLEND=1
+env = VCFAST_SCOAES=1
+env = VCFAST_DISPFREE=1
+env = VCFAST_MTXKERN=3
 ; r17 tail knobs (test console, ABBA 2+2 on 1.0.8.0: freezes 3.3-4.4 -> 0.3-0.6 per min; no gain on VC, so IV only)
 env = VCFAST_PHYSHELP=1
 env = VCFAST_OVERLAPREAD=1
@@ -146,6 +159,18 @@ env = VCFAST_FINSPLIT=2
 env = VCFAST_POPCAP=on:1024
 ; r20: collision hull vertices scanned 4 at a time, same result bit for bit (test console, switched inside one fight: 53.5 -> 51.3 ms)
 env = VCFAST_HULLSCAN=1
+; r21: one measured set, tested together on the test console (r20, r21, r21, r20): input calls answered from a cache, semaphores without a
+; kernel call, cheaper pair search, particles, matrices and display lists, sound lock, script loading
+env = VCFAST_INPUTFREE=1
+env = VCFAST_SEMFREE=1
+env = VCFAST_SIMPLEX=1
+env = VCFAST_PTXK=1
+env = VCFAST_PAIRFAST=7
+env = VCFAST_AUDLOCK=1
+env = VCFAST_DLEND=1
+env = VCFAST_SCOAES=1
+env = VCFAST_DISPFREE=1
+env = VCFAST_MTXKERN=3
 env = VCFAST_PASSCULL=2
 env = VCFAST_VEGSORT=2
 env = VCFAST_X12GRASS=nodes

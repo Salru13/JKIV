@@ -11,7 +11,7 @@
  *   [cap]     fps30, fps60, fps_hud, logs = 0|1   (0 hides that row)
  *   [component] <name> = <file in the set dir> <sha256>    (client, vcfast.iv, vcfast.vc, conf30, conf60 ...)
  *   [common], [game.<g>], [tier.<g>]   (tier = the recommended 1.0.8.0 image only),
- *   [fps30], [fps60], [game.<g>.fps30], [game.<g>.fps60], [hud.on], [hud.off], [cheats.on],
+ *   [fps30], [fps60], [game.<g>.fps30], [game.<g>.fps60], [tier.<g>.fps60] (1.0.8.0 only), [hud.on], [hud.off], [cheats.on],
  *        [logs.on], [logs.off]
  *        penv = NAME=VALUE    a profile "env =" line (at most 5 after merging)
  *        env  = NAME=VALUE    the prefix's HKCU\Environment
@@ -48,7 +48,7 @@ static inline void jkiv_cpy(char *dst, size_t cap, const char *src)
 }
 
 #define JKIV_ABI "jkiv-engine-1"
-enum { JKIV_ENG_MAX_LINES = 400, JKIV_KV_MAX = 64 };
+enum { JKIV_ENG_MAX_LINES = 400, JKIV_KV_MAX = 96 };   /* r21: values per list (was 64); one more is an error, never dropped */
 
 typedef struct JkivLine { char sec[40]; char key[24]; char val[320]; } JkivLine;
 
