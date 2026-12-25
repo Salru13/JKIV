@@ -8,7 +8,7 @@ Play your own PC copies of **GTA IV** and **Vice City Nextgen** on a PS4: two ga
 ![platform](https://img.shields.io/badge/platform-PS4%20(homebrew)-0070d1)
 ![license](https://img.shields.io/badge/launcher-LGPL--2.1--or--later-blue)
 
-![JKIV home](docs/launcher/screens/1-neon-rain-home-vc.jpg)
+![JKIV home](docs/launcher/screens/home-vc.jpg)
 
 JKIV is a PS4 app with its own launcher, a Wine runtime for the console and a native DXVK renderer. You bring the games; JKIV checks your folders, sets them up on the console and starts them. JKIV ships **no game files and no Rockstar files**. This repository holds the source of the launcher, the title build, the Wine runtime changes and the licence texts shipped in the package. Player guide: [README-player.md](README-player.md).
 
@@ -68,7 +68,7 @@ Get the `.pkg` from the [Releases](https://github.com/Salru13/JKIV/releases) pag
 | GAME FOLDER | What JKIV found and what is still missing. |
 | RE-PATCH | **RE-APPLY JKIV PATCHES** (puts back JKIV's files if one is missing or changed), **FRESH WINE SETUP** (a new Wine setup for this game if it won't start or acts strange; saves are kept), **REMOVE JKIV PATCHES** (takes JKIV's files out of the game folder and puts your own back). Each one asks first. |
 
-![Settings](docs/launcher/screens/1-neon-rain-settings.jpg)
+![Settings](docs/launcher/screens/settings.jpg)
 
 ## Your saves
 
@@ -76,7 +76,6 @@ Get the `.pkg` from the [Releases](https://github.com/Salru13/JKIV/releases) pag
 - **Where they live:** plain GTA IV keeps saves on its Windows side, `/data/JKIV/System/prefixes/gtaiv/drive_c/users/jkivhost/AppData/Local/Rockstar Games/GTA IV/savegames/user_<id>/`. With XLivelessAddon (as in VCANGE) they are in the game folder under `Profiles/`, for example `/data/JKIV/VC/Profiles/`.
 - **To take saves out:** copy them from those folders with FTP.
 
-![Help: saves](docs/launcher/screens/help-6.jpg)
 
 ## Official builds and verification
 
