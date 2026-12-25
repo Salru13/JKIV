@@ -3,7 +3,7 @@
 Play your own PC copies of **GTA IV** and **Vice City Nextgen** on a PS4: two games in one launcher, **60 FPS where possible, otherwise an even 30 (automatic)**, an in-game cheat menu, with our own Wine runtime and a native DXVK renderer.
 
 [![release](https://img.shields.io/github/v/release/Salru13/JKIV)](https://github.com/Salru13/JKIV/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/Salru13/JKIV/total?label=downloads)](https://github.com/Salru13/JKIV/releases)
+[![downloads](https://img.shields.io/github/downloads/Salru13/JKIV/total?label=downloads&cacheSeconds=1800)](https://github.com/Salru13/JKIV/releases)
 [![visits](https://hits.sh/github.com/Salru13/JKIV.svg?label=visits)](https://hits.sh/github.com/Salru13/JKIV/)
 ![platform](https://img.shields.io/badge/platform-PS4%20(homebrew)-0070d1)
 ![license](https://img.shields.io/badge/launcher-LGPL--2.1--or--later-blue)
