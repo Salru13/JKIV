@@ -38,7 +38,7 @@ xliveless_ini = XLivelessAddon.ini @SHA:XLivelessAddon.ini@
 ; server = r21 clean prod 99c920bc (PGO), dev hooks compiled out (sce_module/dxvknative.prx)
 ; client = d3d9 r21 clean prod d301627a (PGO)
 ; vcfast.vc = vcfast r21 release asi (prod build), pinned in make_pkg.sh
-; vcfast.iv = its GTA IV 1.0.8.0 image twin, pinned in make_pkg.sh
+; vcfast.iv = vcfast r22 GTA IV 1.0.8.0 image twin: r21 + the radio list fix, pinned in make_pkg.sh
 ; asi_loader = Ultimate ASI Loader as xlive.dll (ThirteenAG, MIT), sha256 f8a9852c, pinned in make_engine_set.py
 ; xliveless = XLivelessAddon.asi (ThirteenAG; no licence text published; included by the owner's decision), 97a750da; xliveless_ini = the
 ; stock VCANGE 7.0.1 XLivelessAddon.ini (CustomSavePath = "Profiles"), f4bf6e40; both pinned in make_engine_set.py

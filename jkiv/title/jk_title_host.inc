@@ -3,7 +3,7 @@
 #include "jk_build.h"
 #endif
 #ifndef JKIV_BUILD_ID
-#define JKIV_BUILD_ID "JKIV 1.00"
+#define JKIV_BUILD_ID "JKIV 1.01"
 #endif
 /* Copyright 2026 XxXJoker13XxX and contributors */
 /*

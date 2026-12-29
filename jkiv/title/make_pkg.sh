@@ -28,7 +28,7 @@
 # The owner signs release.txt; no script here ever holds or uses the private key.
 #
 # Inputs (env overrides): JK_MAIN_REPO (the main checkout, read only), JK_RT_DIR (jkiv-wine-3, pinned: runtime.lst +
-# ntdll + wineserver; another runtime needs JK_RT_LST_SHA/JK_RT_NTDLL_SHA/JK_RT_WINESERVER_SHA), JK_BUILD (r21, pinned),
+# ntdll + wineserver; another runtime needs JK_RT_LST_SHA/JK_RT_NTDLL_SHA/JK_RT_WINESERVER_SHA), JK_BUILD (r22, pinned),
 # JK_VULKAN_PRX, JK_SERVER_PRX + JK_SERVER_SHA, JK_CLIENT + JK_CLIENT_SHA (the pin; a new file needs its full sha), JK_VCFAST_VC, JK_VCFAST_IV.
 # Output: $JK_TITLE_OUT/package/IV0000-JKIV00001_00-JKIV000000000001.pkg
 set -euo pipefail
@@ -45,14 +45,14 @@ RT_LST_SHA="${JK_RT_LST_SHA:-8fb6b6032833a7fe83a958655f00a29e64d0159dad18631c960
 RT_NTDLL_SHA="${JK_RT_NTDLL_SHA:-015d7de946cd84b6317aec5637b29dc95ad926de80040791c4a7d72c06b26054}"
 RT_WINESERVER_SHA="${JK_RT_WINESERVER_SHA:-447980187fa0b1e4230d23c625e4261c494b88cab499deeb6b8b9bfac988be03}"
 # the build name the title must carry (build_title.sh JK_BUILD): a title built for another round fails
-BUILD_WANT="JKIV 1.00${JK_BUILD:+ $JK_BUILD}"
-[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r21}" ] || die_early=1
+BUILD_WANT="JKIV 1.01${JK_BUILD:+ $JK_BUILD}"
+[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r22}" ] || die_early=1
 VULKAN="${JK_VULKAN_PRX:-$MAIN/.claude/worktrees/dreamy-joliot-48e64e/evidence/runtime/vulkan/libvulkan-s36pgo-r2-1f3693c2-prod.prx}"
 SERVER="${JK_SERVER_PRX:-$MAIN/evidence/engine/jkiv-prod/dxvknative-r21-99c920bc.prx}"
 CLIENT="${JK_CLIENT:-$MAIN/evidence/clients/d3d9-r21-d301627a.dll}"
-# r21 release asi pair (prod build; replaces r20 5707abcd / 7941bfd3)
+# VC: the r21 release asi. GTA IV: r22 = r21 + the radio list fix (saves stopped after a radio station past the 20th had played)
 VCFAST_VC="${JK_VCFAST_VC:-$MAIN/evidence/vcfast/vcfast-r21-vc-4a498a9d.asi}"
-VCFAST_IV="${JK_VCFAST_IV:-$MAIN/evidence/vcfast/vcfast-r21-iv-96dd6531.asi}"
+VCFAST_IV="${JK_VCFAST_IV:-$MAIN/evidence/vcfast/vcfast-r22-iv-7f5daee1.asi}"
 # r17: Ultimate ASI Loader (ThirteenAG, MIT) as xlive.dll, put into a GTA IV 1.0.8.0 folder without a loader
 ASI_LOADER="${JK_ASI_LOADER:-$MAIN/evidence/vcange/plugins-x/xlive.dll}"
 # r17 (owner 2026-12-18): XLivelessAddon (ThirteenAG, no licence text published; shipped by the owner's decision) + the
@@ -70,7 +70,7 @@ export LD_LIBRARY_PATH="${JK_OPENSSL11_LIB:-$HOME/.cache/orbis-ports/openssl11/l
 
 say() { printf '== %s\n' "$*"; }
 die() { echo "make_pkg: $*" >&2; exit 1; }
-[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r21} (set JK_BUILD_PIN for another round)"
+[ -z "${die_early:-}" ] || die "JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r22} (set JK_BUILD_PIN for another round)"
 STEP="${JK_STEP:-}"
 [ "$STEP" = A ] || [ "$STEP" = B ] || die "set JK_STEP=A (stage + release.txt, then stop for the owner's signature) or JK_STEP=B (verify release.sig + pack)"
 [ -f "$OUT/reloc-build/eboot.bin" ] || die "run build_title.sh first"
@@ -125,7 +125,7 @@ if [ "$STEP" = A ]; then
 say "pinned inputs"
 pin client "$CLIENT" "${JK_CLIENT_SHA:-d301627a977a63a84e28069919df05e61ec7d9af200cab6ebf5c4153e6cc251d}"
 pin vcfast.vc "$VCFAST_VC" 4a498a9d8535b1f4437f7ad5bbb544dd95dfbeabf0f18c83d9b3d54af44a00d7
-pin vcfast.iv "$VCFAST_IV" 96dd6531c0f66258faedd086dc7badcb1537646776f88646074e7c89339371a5
+pin vcfast.iv "$VCFAST_IV" 7f5daee141ab0e9415b252d907e0c3f38b9014188327da98beae1e643804bf27
 pin asi_loader "$ASI_LOADER" f8a9852c0a26e356b095661f6b85079f6f95098558f5c3453d9a96fc8cceb28e
 pin xliveless "$XLIVELESS" 97a750dad9129fbd37233bdf0e5f574098f90776ebb00c68214d2f87084f891d
 pin xliveless_ini "$XLIVELESS_INI" f4bf6e406b551dc8970fe9b54460eb1f1edb3d77727b8246ecf953d37e0085c4
@@ -263,6 +263,7 @@ SFO="$STAGE/sce_sys/param.sfo"
 "$PKGTOOL" sfo_new "$SFO" >/dev/null
 set_sfo() { "$PKGTOOL" sfo_setentry --value "$3" --type "$2" ${4:+--maxsize "$4"} "$SFO" "$1" >/dev/null; }
 set_sfo APP_TYPE integer 1
+# the console itself keeps 01.00 (installs over the older ones, as before); JKIV shows 1.01
 set_sfo APP_VER utf8 "${JK_APP_VER:-01.00}" 8
 set_sfo ATTRIBUTE integer 0x00010000
 set_sfo CATEGORY utf8 gd 4

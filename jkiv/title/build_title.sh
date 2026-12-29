@@ -15,7 +15,7 @@
 #   3. run the base tree's build-relocatable-wine-ps4.sh with JKIV's
 #      title id, the Blur seed off.
 #
-#   JK_BUILD=r21 jkiv/title/build_title.sh   (JK_SKIP_TESTS=1 skips step 1)
+#   JK_BUILD=r22 jkiv/title/build_title.sh   (JK_SKIP_TESTS=1 skips step 1)
 #
 # Nothing outside $JK_TITLE_OUT is written; nothing is sent to a console.
 set -euo pipefail
@@ -28,8 +28,8 @@ UROOT="${JK_BASE_UROOT:-$B/mwbench-package002/base/uroot}"      # extracted benc
 TITLE_ID="${TITLE_ID:-JKIV00001}"
 BASE_MAIN_SHA=d4f56484184ee7c8a2f3f22ed71ef6f0f20ba01e0aa416ac6eb028e131cf43ed
 
-# the build name ("JKIV 1.00 r21" in About) is pinned here and in make_pkg.sh: a title without it is refused there anyway
-[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r21}" ] || { echo "build_title: JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r21}" >&2; exit 1; }
+# the build name ("JKIV 1.01 r22" in the log) is pinned here and in make_pkg.sh: a title without it is refused there anyway
+[ "${JK_BUILD:-}" = "${JK_BUILD_PIN:-r22}" ] || { echo "build_title: JK_BUILD is '${JK_BUILD:-}', this release is ${JK_BUILD_PIN:-r22}" >&2; exit 1; }
 
 say() { printf '== %s\n' "$*"; }
 need() { [ -e "$1" ] || { echo "build_title: missing $1" >&2; exit 1; }; }
@@ -67,7 +67,7 @@ cp "$launcher/third_party/tweetnacl/tweetnacl.c" "$launcher/third_party/tweetnac
 cp "$launcher/build/gen/jk_font.h" "$launcher/build/gen/jk_font_data.c" "$OUT/prospero/src/"
 cp "$here/jk_title_host.inc" "$OUT/prospero/native/"
 # the build name shown in About and the support bundle: JK_BUILD=r11 -> "JKIV 1.00 r11"
-printf '#define JKIV_BUILD_ID "JKIV 1.00%s"\n' "${JK_BUILD:+ $JK_BUILD}" > "$OUT/prospero/native/jk_build.h"
+printf '#define JKIV_BUILD_ID "JKIV 1.01%s"\n' "${JK_BUILD:+ $JK_BUILD}" > "$OUT/prospero/native/jk_build.h"
 # ps5log is a link into a shared tree: the patch edits it, so the title gets its own copy (the shared one stays as is)
 if [ -L "$OUT/prospero/native/ps5log" ]; then
     rm "$OUT/prospero/native/ps5log"; cp -rL "$BASE/prospero/native/ps5log" "$OUT/prospero/native/ps5log"

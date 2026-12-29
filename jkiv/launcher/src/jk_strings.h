@@ -5,7 +5,7 @@
 #define JK_STRINGS_H
 
 #define JK_S_PRODUCT "JKIV"
-#define JK_S_VERSION "JKIV 1.00"
+#define JK_S_VERSION "JKIV 1.01"
 #define JK_S_AUTHOR "XxXJoker13XxX"
 #define JK_S_OFFICIAL_URL "github.com/Salru13/JKIV"
 /* the release badge, top right of every screen (r13): only a verified signed package is official */
